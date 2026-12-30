@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { buildHighlightSegments } from "../lib/highlight";
 import type { Evidence, Message } from "../types/state";
+import { QuoteIcon, ShieldCheckIcon } from "./Icons";
 
 interface OriginalMessagesProps {
   messages: Message[];
@@ -36,50 +37,78 @@ export function OriginalMessages({
   return (
     <section
       aria-labelledby="original-messages-heading"
-      className="rounded-lg border border-slate-300 bg-white p-4 shadow-xs"
+      className="br-card overflow-hidden"
     >
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
-        <h2
-          id="original-messages-heading"
-          className="text-base font-semibold text-slate-900"
-        >
-          Original messages
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#fafaf7] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <QuoteIcon className="h-4 w-4 text-slate-600" />
+          <h2
+            id="original-messages-heading"
+            className="text-sm font-bold tracking-tight text-slate-900"
+          >
+            Original messages
+          </h2>
+        </div>
+
         {activeLabel ? (
-          <span className="text-xs font-medium text-slate-600">
+          <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
             Highlighting: {activeLabel}
           </span>
         ) : (
-          <span className="text-xs text-slate-500">
+          <span className="text-[11px] font-medium text-slate-500">
             Select an item to highlight its quote
           </span>
         )}
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-3 p-4">
         {messages.map((msg) => {
           const msgRanges = evidences
             .filter((ev) => ev.messageId === msg.id)
             .map((ev) => ({ start: ev.start, end: ev.end }));
           const segments = buildHighlightSegments(msg.text, msgRanges);
           const isOther = msg.from === "other";
+          const isReply = msg.kind === "reply";
 
           return (
             <article
               key={msg.id}
               data-message-id={msg.id}
-              className={`rounded-md border p-3 ${
+              className={`rounded-xl border p-3.5 transition ${
                 isOther
-                  ? "border-slate-200 bg-slate-100 text-slate-500"
-                  : "border-slate-200 bg-slate-50/70 text-slate-900"
+                  ? "border-slate-200 bg-slate-100/80 text-slate-500"
+                  : isReply
+                    ? "border-sky-200/90 bg-sky-50/40 text-slate-900"
+                    : "border-slate-200/90 bg-white text-slate-900 shadow-2xs"
               }`}
             >
-              <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                <span>{msg.kind === "request" ? "Request" : "Reply"}</span>
-                <span aria-hidden="true">·</span>
-                <span>{isOther ? "Other (context only)" : "Client"}</span>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      isReply
+                        ? "bg-sky-100 text-sky-900"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {msg.kind === "request" ? "Request" : "Reply"}
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300">
+                    ·
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    {isOther ? "Other (context only)" : "Client"}
+                  </span>
+                </div>
+                {msgRanges.length > 0 ? (
+                  <span className="br-mono text-[10px] font-semibold text-amber-800">
+                    {msgRanges.length} {msgRanges.length === 1 ? "match" : "matches"}
+                  </span>
+                ) : null}
               </div>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+
+              <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">
                 {segments.map((seg, idx) => {
                   if (seg.tier === "quote") {
                     const attach =
@@ -114,10 +143,13 @@ export function OriginalMessages({
         })}
       </div>
 
-      <p className="mt-4 border-t border-slate-200 pt-2.5 text-xs leading-relaxed text-slate-600">
-        A quote match proves the words exist. It does not prove they were
-        interpreted correctly.
-      </p>
+      <div className="flex items-start gap-2 border-t border-slate-200/80 bg-[#fafaf7] px-4 py-2.5 text-[11px] leading-relaxed text-slate-600">
+        <ShieldCheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
+        <p>
+          A quote match proves the words exist. It does not prove they were
+          interpreted correctly.
+        </p>
+      </div>
     </section>
   );
 }

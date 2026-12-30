@@ -1,16 +1,30 @@
+import { useState } from "react";
 import {
   deriveButtonSummary,
   isVagueTermOverlappingSlot,
   SLOT_ORDER,
 } from "../lib/stateUtils";
-import { ChangedBadge, ConflictBadge, getItemStyle, StatusBadge } from "./StatusBadge";
-import type { Evidence, Item, NamedItem, ProjectState } from "../types/state";
+import {
+  ChangedBadge,
+  ConflictBadge,
+  getItemStyle,
+  StatusBadge,
+} from "./StatusBadge";
+import type {
+  Certainty,
+  Evidence,
+  Item,
+  NamedItem,
+  ProjectState,
+} from "../types/state";
+import { EditIcon, QuoteIcon } from "./Icons";
 
 interface ProjectDetailsProps {
   state: ProjectState;
   activeHighlightId: string | null;
   onHighlightItem: (id: string, label: string, evidences: Evidence[]) => void;
   onSeeInOriginal: (id: string, label: string, evidences: Evidence[]) => void;
+  onEditItem?: (itemId: string, certainty: Certainty, text: string) => void;
 }
 
 function DetailRow({
@@ -21,6 +35,7 @@ function DetailRow({
   isActive,
   onHighlightItem,
   onSeeInOriginal,
+  onEditItem,
 }: {
   id: string;
   label: string;
@@ -29,22 +44,41 @@ function DetailRow({
   isActive: boolean;
   onHighlightItem: (id: string, label: string, evidences: Evidence[]) => void;
   onSeeInOriginal: (id: string, label: string, evidences: Evidence[]) => void;
+  onEditItem?: (itemId: string, certainty: Certainty, text: string) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draftCertainty, setDraftCertainty] = useState<Certainty>(
+    item.certainty,
+  );
+  const [draftText, setDraftText] = useState(item.text ?? "");
+
   const evidences = item.evidence ? [item.evidence] : [];
   const hasEvidence = evidences.length > 0;
   const style = getItemStyle(item.certainty, item.origin);
 
+  const handleSave = () => {
+    if (!onEditItem) return;
+    onEditItem(item.id, draftCertainty, draftText.trim());
+    setEditing(false);
+  };
+
   return (
     <li
-      className={`rounded-md border p-3 ${
-        isActive ? "border-slate-900 bg-slate-100" : "border-slate-200 bg-white"
+      className={`rounded-xl border p-3.5 transition ${
+        isActive
+          ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900/15"
+          : "border-slate-200/90 bg-white hover:border-slate-300"
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold text-slate-900">{label}</span>
+          <span
+            className={`h-2 w-2 rounded-full ${style.dotClass}`}
+            aria-hidden="true"
+          />
+          <span className="text-sm font-bold text-slate-900">{label}</span>
           {note ? (
-            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
               {note}
             </span>
           ) : null}
@@ -57,35 +91,105 @@ function DetailRow({
       </div>
 
       {item.text ? (
-        <p className="mt-1.5 text-sm text-slate-800">“{item.text}”</p>
+        <p className="mt-2 text-sm leading-relaxed text-slate-800">
+          “{item.text}”
+        </p>
       ) : (
-        <p className="mt-1.5 text-sm text-slate-600">Not specified.</p>
+        <p className="mt-2 text-sm text-slate-500">Not specified.</p>
       )}
 
       {item.question && !note ? (
-        <p className="mt-1 text-xs text-slate-700">Question: {item.question}</p>
+        <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+          <span className="font-semibold text-slate-900">Question:</span>{" "}
+          {item.question}
+        </p>
       ) : null}
 
-      {hasEvidence ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={isActive}
-            onClick={() => onHighlightItem(id, label, evidences)}
-            className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-900 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-          >
-            Highlight quote
-          </button>
-          <button
-            type="button"
-            onClick={() => onSeeInOriginal(id, label, evidences)}
-            className="rounded border border-slate-400 bg-white px-2 py-0.5 text-xs font-medium text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-          >
-            See in original
-          </button>
+      {editing && onEditItem ? (
+        <div className="mt-2.5 rounded-lg border border-slate-300 bg-slate-50 p-3">
+          <div className="flex flex-wrap gap-1.5">
+            {(["confirmed", "unclear", "missing"] as Certainty[]).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setDraftCertainty(c)}
+                className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold capitalize transition ${
+                  draftCertainty === c
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            value={draftText}
+            onChange={(e) => setDraftText(e.target.value)}
+            placeholder="Decision or note (saved as Marked by you)"
+            className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+          />
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSave}
+              className="br-btn-primary px-3 py-1 text-xs"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="br-btn-secondary px-3 py-1 text-xs"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       ) : (
-        <span className="sr-only">{style.label}</span>
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {hasEvidence ? (
+            <>
+              <button
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onHighlightItem(id, label, evidences)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  isActive
+                    ? "border-amber-700 bg-amber-100 text-amber-950"
+                    : "border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-400 hover:bg-slate-100"
+                }`}
+              >
+                <QuoteIcon className="h-3 w-3" />
+                Highlight quote
+              </button>
+              <button
+                type="button"
+                onClick={() => onSeeInOriginal(id, label, evidences)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800 transition hover:border-slate-500 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                See in original
+              </button>
+            </>
+          ) : (
+            <span className="sr-only">{style.label}</span>
+          )}
+          {onEditItem ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDraftCertainty(item.certainty);
+                setDraftText(item.text ?? "");
+                setEditing(true);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-transparent px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900"
+            >
+              <EditIcon className="h-3 w-3" />
+              Edit
+            </button>
+          ) : null}
+        </div>
       )}
     </li>
   );
@@ -99,6 +203,7 @@ function NoteSection({
   noteFor,
   onHighlightItem,
   onSeeInOriginal,
+  onEditItem,
 }: {
   title: string;
   emptyText: string;
@@ -107,12 +212,23 @@ function NoteSection({
   noteFor?: (item: NamedItem) => string | undefined;
   onHighlightItem: (id: string, label: string, evidences: Evidence[]) => void;
   onSeeInOriginal: (id: string, label: string, evidences: Evidence[]) => void;
+  onEditItem?: (itemId: string, certainty: Certainty, text: string) => void;
 }) {
   return (
-    <div className="mt-4">
-      <h3 className="mb-2 text-sm font-semibold text-slate-900">{title}</h3>
+    <div className="mt-5">
+      <h3 className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-600">
+        <span>{title}</span>
+        <span
+          aria-hidden="true"
+          className="br-mono text-[11px] font-medium text-slate-400"
+        >
+          {items.length}
+        </span>
+      </h3>
       {items.length === 0 ? (
-        <p className="text-xs text-slate-500">{emptyText}</p>
+        <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-500">
+          {emptyText}
+        </p>
       ) : (
         <ul className="space-y-2">
           {items.map((item) => (
@@ -125,6 +241,7 @@ function NoteSection({
               isActive={activeHighlightId === item.id}
               onHighlightItem={onHighlightItem}
               onSeeInOriginal={onSeeInOriginal}
+              onEditItem={onEditItem}
             />
           ))}
         </ul>
@@ -138,6 +255,7 @@ export function ProjectDetails({
   activeHighlightId,
   onHighlightItem,
   onSeeInOriginal,
+  onEditItem,
 }: ProjectDetailsProps) {
   const derived = deriveButtonSummary(state.elements);
   const derivedOrigin = derived.isClientConfirmed
@@ -149,91 +267,101 @@ export function ProjectDetails({
   return (
     <section
       aria-labelledby="project-details-heading"
-      className="rounded-lg border border-slate-300 bg-white p-4 shadow-xs"
+      className="br-card overflow-hidden"
     >
-      <h2
-        id="project-details-heading"
-        className="mb-3 border-b border-slate-200 pb-2 text-base font-semibold text-slate-900"
-      >
-        Project details
-      </h2>
-
-      {/* Five required slots (no homeScreen row per §18.2) + derived sixth line */}
-      <ul className="space-y-2">
-        {SLOT_ORDER.map(({ key, label }) => {
-          const item = state.slots[key];
-          return (
-            <DetailRow
-              key={item.id}
-              id={item.id}
-              label={label}
-              item={item}
-              isActive={activeHighlightId === item.id}
-              onHighlightItem={onHighlightItem}
-              onSeeInOriginal={onSeeInOriginal}
-            />
-          );
-        })}
-
-        <li
-          data-testid="derived-button-summary"
-          data-certainty={derived.certainty}
-          data-client-confirmed={derived.isClientConfirmed ? "true" : "false"}
-          className={`rounded-md border p-3 ${
-            derived.isClientConfirmed
-              ? "border-emerald-700 bg-emerald-50"
-              : derived.isUserMarked
-                ? "border-2 border-solid border-slate-700 bg-white"
-                : derived.certainty === "unclear"
-                  ? "border-dashed border-amber-700 bg-amber-50"
-                  : "border-dotted border-rose-700 bg-rose-50"
-          }`}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#fafaf7] px-4 py-3">
+        <h2
+          id="project-details-heading"
+          className="text-sm font-bold tracking-tight text-slate-900"
         >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <span className="text-sm font-semibold text-slate-900">
-              What each button does
-            </span>
-            <StatusBadge
-              certainty={derived.certainty}
-              origin={derivedOrigin}
-              labelOverride={derived.label}
-            />
-          </div>
-          <p className="mt-1.5 text-sm text-slate-800">{derived.text}</p>
-        </li>
-      </ul>
+          Project details
+        </h2>
+        <span className="text-[11px] font-medium text-slate-500">
+          Edits save as “Marked by you”
+        </span>
+      </div>
 
-      <NoteSection
-        title="Vague words"
-        emptyText="None noted."
-        items={state.vagueTerms}
-        activeHighlightId={activeHighlightId}
-        noteFor={(item) =>
-          isVagueTermOverlappingSlot(item, state.slots)
-            ? "Shown in slot"
-            : undefined
-        }
-        onHighlightItem={onHighlightItem}
-        onSeeInOriginal={onSeeInOriginal}
-      />
+      <div className="p-4">
+        <ul className="space-y-2.5">
+          {SLOT_ORDER.map(({ key, label }) => {
+            const item = state.slots[key];
+            return (
+              <DetailRow
+                key={item.id}
+                id={item.id}
+                label={label}
+                item={item}
+                isActive={activeHighlightId === item.id}
+                onHighlightItem={onHighlightItem}
+                onSeeInOriginal={onSeeInOriginal}
+                onEditItem={onEditItem}
+              />
+            );
+          })}
 
-      <NoteSection
-        title="Other requirements"
-        emptyText="None noted."
-        items={state.otherRequirements}
-        activeHighlightId={activeHighlightId}
-        onHighlightItem={onHighlightItem}
-        onSeeInOriginal={onSeeInOriginal}
-      />
+          <li
+            data-testid="derived-button-summary"
+            data-certainty={derived.certainty}
+            data-client-confirmed={derived.isClientConfirmed ? "true" : "false"}
+            className={`rounded-xl border-2 p-3.5 ${
+              derived.isClientConfirmed
+                ? "border-solid border-emerald-700 bg-emerald-50/90"
+                : derived.isUserMarked
+                  ? "border-solid border-slate-700 bg-white"
+                  : derived.certainty === "unclear"
+                    ? "border-dashed border-amber-700 bg-amber-50/90"
+                    : "border-dotted border-rose-700 bg-rose-50/90"
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <span className="text-sm font-bold text-slate-900">
+                What each button does
+              </span>
+              <StatusBadge
+                certainty={derived.certainty}
+                origin={derivedOrigin}
+                labelOverride={derived.label}
+              />
+            </div>
+            <p className="mt-1.5 text-sm text-slate-800">{derived.text}</p>
+          </li>
+        </ul>
 
-      <NoteSection
-        title="Exclusions"
-        emptyText="None noted."
-        items={state.exclusions}
-        activeHighlightId={activeHighlightId}
-        onHighlightItem={onHighlightItem}
-        onSeeInOriginal={onSeeInOriginal}
-      />
+        <NoteSection
+          title="Vague words"
+          emptyText="None noted."
+          items={state.vagueTerms}
+          activeHighlightId={activeHighlightId}
+          noteFor={(item) =>
+            isVagueTermOverlappingSlot(item, state.slots)
+              ? "Shown in slot"
+              : undefined
+          }
+          onHighlightItem={onHighlightItem}
+          onSeeInOriginal={onSeeInOriginal}
+          onEditItem={onEditItem}
+        />
+
+        <NoteSection
+          title="Other requirements"
+          emptyText="None noted."
+          items={state.otherRequirements}
+          activeHighlightId={activeHighlightId}
+          onHighlightItem={onHighlightItem}
+          onSeeInOriginal={onSeeInOriginal}
+          onEditItem={onEditItem}
+        />
+
+        <NoteSection
+          title="Exclusions"
+          emptyText="None noted."
+          items={state.exclusions}
+          activeHighlightId={activeHighlightId}
+          onHighlightItem={onHighlightItem}
+          onSeeInOriginal={onSeeInOriginal}
+          onEditItem={onEditItem}
+        />
+      </div>
     </section>
   );
 }

@@ -21,8 +21,9 @@ from backend.extractor import (
     Extractor,
     GeminiExtractor,
 )
+from backend.auditor import audit_project_state
 from backend.gate import gate_extraction
-from backend.models import Message
+from backend.models import Message, ProjectState
 from backend.quotes import normalise_source
 
 logger = logging.getLogger("briefready.api")
@@ -180,12 +181,23 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
             return {"supported": False, "message": UNSUPPORTED_MESSAGE}
 
         state = gate_extraction(draft, normalised)
+        audit = audit_project_state(state)
         logger.info(
-            "extract_completed elements=%d unverified=%d",
+            "extract_completed elements=%d unverified=%d audit_passed=%s",
             len(state.elements),
             len(state.unverified),
+            audit.passed,
         )
-        return {"supported": True, "state": state.model_dump(by_alias=True)}
+        return {
+            "supported": True,
+            "state": state.model_dump(by_alias=True),
+            "audit": audit.model_dump(by_alias=True),
+        }
+
+    @app.post("/api/audit")
+    def audit_state(payload: ProjectState):
+        report = audit_project_state(payload)
+        return report.model_dump(by_alias=True)
 
     return app
 

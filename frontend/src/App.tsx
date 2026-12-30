@@ -2,14 +2,30 @@ import { useEffect, useState } from "react";
 import sampleAJson from "../../fixtures/sample-a.json";
 import sampleBBeforeJson from "../../fixtures/sample-b-before.json";
 import sampleBAfterJson from "../../fixtures/sample-b-after.json";
+import { BriefOutputPanel } from "./components/BriefOutputPanel";
+import {
+  BrandMark,
+  ReplyIcon,
+  ShieldCheckIcon,
+  TrashIcon,
+} from "./components/Icons";
 import { IntakePanel } from "./components/IntakePanel";
 import { OriginalMessages } from "./components/OriginalMessages";
 import { ProjectDetails } from "./components/ProjectDetails";
-import { SkeletonPanel, type SelectedControl } from "./components/SkeletonPanel";
+import {
+  SkeletonPanel,
+  type SelectedControl,
+} from "./components/SkeletonPanel";
 import { UnverifiedTray } from "./components/UnverifiedTray";
 import { checkHealth } from "./lib/api";
 import { countStatuses, formatStatusCounts } from "./lib/stateUtils";
-import type { Evidence, Item, ProjectState, UnverifiedItem } from "./types/state";
+import type {
+  Certainty,
+  Evidence,
+  Item,
+  ProjectState,
+  UnverifiedItem,
+} from "./types/state";
 
 type SampleKey = "a" | "b-before" | "b-after";
 
@@ -144,6 +160,46 @@ function addUnverifiedAsUserMarked(
   return prev;
 }
 
+/** Update any item inline as "Marked by you" without silently overwriting client evidence. */
+function updateItemAsUserMarked(
+  prev: ProjectState,
+  itemId: string,
+  certainty: Certainty,
+  text: string,
+): ProjectState {
+  const patch = (item: Item): Item => {
+    if (item.id !== itemId) return item;
+    return {
+      ...item,
+      certainty,
+      origin: "user",
+      text: text || item.text,
+      changed: true,
+    };
+  };
+
+  return {
+    ...prev,
+    homeScreen: patch(prev.homeScreen),
+    unnamedButtons: patch(prev.unnamedButtons),
+    elements: prev.elements.map((el) => ({
+      ...el,
+      exists: patch(el.exists),
+      opens: patch(el.opens),
+    })),
+    slots: {
+      pageCount: patch(prev.slots.pageCount),
+      visualStyle: patch(prev.slots.visualStyle),
+      contentOwnership: patch(prev.slots.contentOwnership),
+      deadline: patch(prev.slots.deadline),
+      definitionOfDone: patch(prev.slots.definitionOfDone),
+    },
+    vagueTerms: prev.vagueTerms.map((t) => ({ ...t, ...patch(t) })),
+    otherRequirements: prev.otherRequirements.map((r) => ({ ...r, ...patch(r) })),
+    exclusions: prev.exclusions.map((e) => ({ ...e, ...patch(e) })),
+  };
+}
+
 export function App({
   initialSample = null,
   initialShowIntake = true,
@@ -165,8 +221,12 @@ export function App({
     label: string;
     evidences: Evidence[];
   } | null>(null);
-  const [mobileTab, setMobileTab] = useState<"skeleton" | "original">("skeleton");
+  const [mobileTab, setMobileTab] = useState<"skeleton" | "original">(
+    "skeleton",
+  );
   const [scrollRequestId, setScrollRequestId] = useState(0);
+  const [showReplyBox, setShowReplyBox] = useState(false);
+  const [replyDraft, setReplyDraft] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -184,11 +244,19 @@ export function App({
     customState ?? (sampleKey !== null ? SAMPLE_STATES[sampleKey] : null);
   const isSyntheticSample = sampleKey !== null && customState === null;
   const counts = state ? countStatuses(state) : null;
+  const totalCount = counts
+    ? counts.confirmed +
+      counts.markedByYou +
+      counts.unclear +
+      counts.missing
+    : 0;
 
   const switchSample = (next: SampleKey) => {
     setSampleKey(next);
     setCustomState(null);
     setShowIntake(false);
+    setShowReplyBox(false);
+    setReplyDraft("");
     setSelected({ kind: "home" });
     setDetailHighlight(null);
     setMobileTab("skeleton");
@@ -198,6 +266,19 @@ export function App({
     setSampleKey(null);
     setCustomState(nextState);
     setShowIntake(false);
+    setShowReplyBox(false);
+    setReplyDraft("");
+    setSelected({ kind: "home" });
+    setDetailHighlight(null);
+    setMobileTab("skeleton");
+  };
+
+  const handleClearSession = () => {
+    setSampleKey(null);
+    setCustomState(null);
+    setShowIntake(true);
+    setShowReplyBox(false);
+    setReplyDraft("");
     setSelected({ kind: "home" });
     setDetailHighlight(null);
     setMobileTab("skeleton");
@@ -206,9 +287,43 @@ export function App({
   const handleAddUnverified = (entry: UnverifiedItem) => {
     if (!state) return;
     setSampleKey(null);
+    setCustomState((prev) => addUnverifiedAsUserMarked(prev ?? state, entry));
+  };
+
+  const handleEditItem = (
+    itemId: string,
+    certainty: Certainty,
+    text: string,
+  ) => {
+    if (!state) return;
+    setSampleKey(null);
     setCustomState((prev) =>
-      addUnverifiedAsUserMarked(prev ?? state, entry),
+      updateItemAsUserMarked(prev ?? state, itemId, certainty, text),
     );
+  };
+
+  const handleAddClientReply = () => {
+    if (!state || !replyDraft.trim()) return;
+    const replyId = `msg-reply-${Date.now()}`;
+    setSampleKey(null);
+    setCustomState((prev) => {
+      const current = prev ?? state;
+      return {
+        ...current,
+        messages: [
+          ...current.messages,
+          {
+            id: replyId,
+            kind: "reply",
+            from: "client",
+            text: replyDraft.trim(),
+          },
+        ],
+      };
+    });
+    setReplyDraft("");
+    setShowReplyBox(false);
+    setMobileTab("original");
   };
 
   const handleSelectControl = (control: SelectedControl) => {
@@ -274,17 +389,21 @@ export function App({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-300 bg-white">
-        <div className="mx-auto max-w-6xl px-4 py-4">
+    <div className="min-h-screen text-[#14181f]">
+      {/* Sticky studio header */}
+      <header className="sticky top-0 z-20 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">
-                BriefReady
-              </h1>
-              <p className="text-sm text-slate-600">
-                Clickable screen skeleton — confirmed, unclear, or missing
-              </p>
+            <div className="flex items-center gap-3">
+              <BrandMark className="h-9 w-9 shrink-0 shadow-xs" />
+              <div>
+                <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                  BriefReady
+                </h1>
+                <p className="text-xs font-medium text-slate-500">
+                  Clickable screen skeleton — confirmed, unclear, or missing
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -294,10 +413,8 @@ export function App({
                     type="button"
                     aria-pressed={showIntake}
                     onClick={() => setShowIntake((v) => !v)}
-                    className={`rounded-md border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                      showIntake
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-400 bg-white text-slate-900 hover:bg-slate-100"
+                    className={`px-3 py-1.5 text-xs font-semibold sm:text-sm ${
+                      showIntake ? "br-btn-active" : "br-btn-secondary"
                     }`}
                   >
                     Paste a request
@@ -306,10 +423,10 @@ export function App({
                     type="button"
                     aria-pressed={isSyntheticSample && sampleKey === "a"}
                     onClick={() => switchSample("a")}
-                    className={`rounded-md border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                    className={`px-3 py-1.5 text-xs font-semibold sm:text-sm ${
                       isSyntheticSample && sampleKey === "a"
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
+                        ? "br-btn-active"
+                        : "br-btn-secondary"
                     }`}
                   >
                     Try sample A
@@ -321,11 +438,11 @@ export function App({
                       (sampleKey === "b-before" || sampleKey === "b-after")
                     }
                     onClick={() => switchSample("b-before")}
-                    className={`rounded-md border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                    className={`px-3 py-1.5 text-xs font-semibold sm:text-sm ${
                       isSyntheticSample &&
                       (sampleKey === "b-before" || sampleKey === "b-after")
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
+                        ? "br-btn-active"
+                        : "br-btn-secondary"
                     }`}
                   >
                     Try sample B
@@ -334,32 +451,114 @@ export function App({
                     <button
                       type="button"
                       onClick={() => switchSample("b-after")}
-                      className="rounded-md border border-sky-800 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-950 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      className="inline-flex items-center gap-1.5 rounded-[0.625rem] border border-sky-700 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-950 transition hover:bg-sky-100 sm:text-sm"
                     >
+                      <ReplyIcon className="h-3.5 w-3.5" />
                       Apply sample reply
                     </button>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setShowReplyBox((v) => !v)}
+                    className="br-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold"
+                    title="Log a client reply (Pass 2)"
+                  >
+                    <ReplyIcon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Add reply</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearSession}
+                    className="inline-flex items-center gap-1 rounded-[0.625rem] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-900"
+                    title="Delete / clear session"
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Clear</span>
+                  </button>
                 </>
               ) : null}
             </div>
           </div>
 
           {counts ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-sm">
-              <p data-testid="status-counts" className="font-semibold text-slate-900">
-                {formatStatusCounts(counts)}
-              </p>
-              {isSyntheticSample ? (
-                <span className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                  Synthetic sample, not a real client
-                </span>
+            <div className="mt-3 space-y-2 border-t border-slate-100 pt-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p
+                  data-testid="status-counts"
+                  className="font-bold text-slate-900"
+                >
+                  {formatStatusCounts(counts)}
+                </p>
+                {isSyntheticSample ? (
+                  <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                    Synthetic sample, not a real client
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                    <ShieldCheckIcon className="h-3.5 w-3.5 text-emerald-700" />
+                    Proof-gated review session
+                  </span>
+                )}
+              </div>
+
+              {/* Segmented certainty meter bar */}
+              {totalCount > 0 ? (
+                <div
+                  aria-hidden="true"
+                  className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                >
+                  {counts.confirmed > 0 ? (
+                    <div
+                      className="h-full bg-emerald-600 transition-all duration-300"
+                      style={{
+                        width: `${(counts.confirmed / totalCount) * 100}%`,
+                      }}
+                    />
+                  ) : null}
+                  {counts.markedByYou > 0 ? (
+                    <div
+                      className="h-full bg-slate-700 transition-all duration-300"
+                      style={{
+                        width: `${(counts.markedByYou / totalCount) * 100}%`,
+                      }}
+                    />
+                  ) : null}
+                  {counts.unclear > 0 ? (
+                    <div
+                      className="h-full bg-amber-500 transition-all duration-300"
+                      style={{
+                        width: `${(counts.unclear / totalCount) * 100}%`,
+                      }}
+                    />
+                  ) : null}
+                  {counts.missing > 0 ? (
+                    <div
+                      className="h-full bg-rose-500 transition-all duration-300"
+                      style={{
+                        width: `${(counts.missing / totalCount) * 100}%`,
+                      }}
+                    />
+                  ) : null}
+                </div>
               ) : null}
             </div>
           ) : null}
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+        {/* Clean focused intro strip only when landing on empty intake */}
+        {!state ? (
+          <div className="mb-1 max-w-3xl">
+            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+              Separate what the client actually said from what is still unknown.
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-[15px]">
+              Paste a vague email, WhatsApp chat, or project brief. BriefReady maps every button and screen onto an interactive skeleton backed strictly by exact verbatim quotes—never invented requirements.
+            </p>
+          </div>
+        ) : null}
+
         {showIntake || !state ? (
           <IntakePanel
             tier={tier}
@@ -367,6 +566,86 @@ export function App({
             onLoadSampleA={() => switchSample("a")}
             onLoadSampleB={() => switchSample("b-before")}
           />
+        ) : null}
+
+        {/* Optional three-point trust strip on landing */}
+        {!state ? (
+          <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
+            <div className="br-card-subtle p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                01 · Exact Proof Only
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                No quote, no green badge
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Code verifies every claimed quote verbatim inside the client’s original message before anything turns confirmed.
+              </p>
+            </div>
+            <div className="br-card-subtle p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                02 · Per-State Skeleton
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                Button ≠ Screen content
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Click any top box or bottom nav circle to inspect what it opens—exposing buttons whose screens are still TBC.
+              </p>
+            </div>
+            <div className="br-card-subtle p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-rose-800">
+                03 · Ready to Send Back
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                Questions, checklist &amp; brief
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Edit decisions inline as “Marked by you”, check off deliverables, and copy prioritized questions in one click.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Add follow-up client reply drawer */}
+        {state && showReplyBox ? (
+          <section
+            aria-label="Add client reply"
+            className="br-card border-sky-200 bg-sky-50/40 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                Log a client follow-up reply (Pass 2)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowReplyBox(false)}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-900"
+              >
+                Close
+              </button>
+            </div>
+            <textarea
+              value={replyDraft}
+              onChange={(e) => setReplyDraft(e.target.value)}
+              rows={3}
+              placeholder="Paste the client's reply here to keep it pinned in Original messages…"
+              className="mt-2.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            />
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAddClientReply}
+                disabled={!replyDraft.trim()}
+                className="br-btn-primary px-3.5 py-1.5 text-xs disabled:opacity-45"
+              >
+                Add reply to thread
+              </button>
+              <span className="text-[11px] text-slate-600">
+                Stored locally in this session only.
+              </span>
+            </div>
+          </section>
         ) : null}
 
         {state ? (
@@ -381,10 +660,10 @@ export function App({
                 type="button"
                 aria-pressed={mobileTab === "skeleton"}
                 onClick={() => setMobileTab("skeleton")}
-                className={`flex-1 rounded-md border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                className={`flex-1 px-3 py-2 text-sm font-semibold ${
                   mobileTab === "skeleton"
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-300 bg-white text-slate-900"
+                    ? "br-btn-active"
+                    : "br-btn-secondary"
                 }`}
               >
                 Skeleton
@@ -393,10 +672,10 @@ export function App({
                 type="button"
                 aria-pressed={mobileTab === "original"}
                 onClick={() => setMobileTab("original")}
-                className={`flex-1 rounded-md border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                className={`flex-1 px-3 py-2 text-sm font-semibold ${
                   mobileTab === "original"
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-300 bg-white text-slate-900"
+                    ? "br-btn-active"
+                    : "br-btn-secondary"
                 }`}
               >
                 Original
@@ -406,7 +685,9 @@ export function App({
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
               <div
                 data-testid="original-panel"
-                className={`${mobileTab === "original" ? "block" : "hidden"} lg:sticky lg:top-4 lg:block`}
+                className={`${
+                  mobileTab === "original" ? "block" : "hidden"
+                } lg:sticky lg:top-28 lg:block`}
               >
                 <OriginalMessages
                   messages={state.messages}
@@ -418,7 +699,9 @@ export function App({
 
               <div
                 data-testid="skeleton-panel"
-                className={`space-y-5 ${mobileTab === "skeleton" ? "block" : "hidden"} lg:block`}
+                className={`space-y-5 ${
+                  mobileTab === "skeleton" ? "block" : "hidden"
+                } lg:block`}
               >
                 <SkeletonPanel
                   elements={state.elements}
@@ -427,13 +710,17 @@ export function App({
                   selected={selected}
                   onSelect={handleSelectControl}
                   onSeeInOriginal={handleSeeControlInOriginal}
+                  onEditItem={handleEditItem}
                 />
+
+                <BriefOutputPanel state={state} />
 
                 <ProjectDetails
                   state={state}
                   activeHighlightId={detailHighlight?.id ?? null}
                   onHighlightItem={handleHighlightDetail}
                   onSeeInOriginal={handleSeeInOriginal}
+                  onEditItem={handleEditItem}
                 />
 
                 <UnverifiedTray

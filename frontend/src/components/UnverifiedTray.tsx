@@ -1,4 +1,5 @@
 import type { UnverifiedItem } from "../types/state";
+import { AlertIcon } from "./Icons";
 
 interface UnverifiedTrayProps {
   items: UnverifiedItem[];
@@ -6,7 +7,7 @@ interface UnverifiedTrayProps {
 }
 
 /**
- * "Not found in client's words" tray (§7 & §18.1).
+ * "Not found in client's words" tray.
  * Never displays or stores a failed quote. Adding an item marks it unclear with origin "user".
  */
 export function UnverifiedTray({
@@ -19,37 +20,38 @@ export function UnverifiedTray({
     <section
       aria-labelledby="unverified-heading"
       data-testid="unverified-tray"
-      className="rounded-lg border border-dashed border-slate-400 bg-slate-50 p-4"
+      className="rounded-2xl border-2 border-dashed border-slate-300 bg-[#fafaf7] p-4"
     >
-      <div className="mb-2 border-b border-slate-200 pb-2">
-        <h2
-          id="unverified-heading"
-          className="text-base font-semibold text-slate-900"
-        >
-          Not found in client’s words
-        </h2>
-        <p className="text-xs text-slate-600">
-          These suggestions could not be matched uniquely in the client’s text,
-          so they are not shown as confirmed.
-        </p>
+      <div className="mb-3 flex items-start gap-2.5 border-b border-slate-200 pb-2.5">
+        <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+        <div>
+          <h2
+            id="unverified-heading"
+            className="text-sm font-bold tracking-tight text-slate-900"
+          >
+            Not found in client’s words
+          </h2>
+          <p className="text-xs text-slate-600">
+            These suggestions could not be matched uniquely in the client’s text,
+            so they are not shown as confirmed.
+          </p>
+        </div>
       </div>
 
       <ul className="space-y-2">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-300 bg-white p-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs"
           >
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                {item.label}
-              </p>
-              <p className="text-xs text-slate-600">{item.question}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-900">{item.label}</p>
+              <p className="mt-0.5 text-xs text-slate-600">{item.question}</p>
             </div>
             <button
               type="button"
               onClick={() => onAddAsUserMarked(item)}
-              className="rounded border border-slate-700 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              className="br-btn-secondary shrink-0 px-3 py-1.5 text-xs font-semibold"
             >
               Add as Marked by you
             </button>
