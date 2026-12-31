@@ -14,7 +14,7 @@ from backend.models import AnalysisMode, ExtractionDraft, Message, ProjectState,
 from backend.prompts import REPLY_DELTA_PROMPT, build_extractor_prompt
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
-EXTRACTION_TIMEOUT_SECONDS = 60.0
+EXTRACTION_TIMEOUT_SECONDS = 120.0
 
 
 class ExtractionError(Exception):
@@ -203,6 +203,7 @@ class GeminiExtractor:
                 system_instruction=system_instruction,
                 input=payload_json,
                 response_format=response_format,
+                generation_config={"thinking_level": "medium"},
                 store=False,
                 timeout=timeout,
             )
