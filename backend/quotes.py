@@ -243,20 +243,26 @@ def _straighten_for_cue_match(text: str) -> str:
     return text.translate(_CURLY_SINGLE).translate(_CURLY_DOUBLE).translate(_DASHES)
 
 
-# Phrases where "no/without" describes omitted sub-features INSIDE a confirmed item
-# (e.g. "vertical feed with no likes, comments, or sharing") rather than negating the item itself.
+# Phrases where "no/without" describes omitted sub-features or clear scope boundaries
+# (e.g. "with no likes, comments, or sharing", "No photos are needed", "No extra pages needed")
+# rather than contradicting or negating the item itself.
 _QUALIFYING_OMISSION_RE = re.compile(
-    r"(?<![A-Za-z0-9])(?:with\s+no|without\s+any|no\s+extra|no\s+other|no\s+likes|no\s+comments|no\s+sharing)(?![A-Za-z0-9])",
+    r"(?<![A-Za-z0-9])(?:"
+    r"with\s+no|without\s+any|without\s+requiring(?:\s+a)?|without\s+(?:a\s+)?login|"
+    r"no\s+extra|no\s+other|no\s+likes|no\s+comments|no\s+sharing|"
+    r"no\s+(?:[a-z]+\s+){0,3}(?:(?:is|are|should\s+be|will\s+be)\s+)?needed|"
+    r"no\s+(?:[a-z]+\s+){0,2}(?:(?:is|are|should\s+be|will\s+be)\s+)?required"
+    r")(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
 
 
 def _has_real_negation(text: str) -> bool:
-    """Return True if text has a negation cue that is NOT just a qualifying 'with no X' modifier."""
+    """Return True if text has a negation cue that is NOT just a qualifying omission/clarity phrase."""
     straight = _straighten_for_cue_match(text)
     if not _NEGATION_CUE_RE.search(straight):
         return False
-    # Strip qualifying omission phrases (e.g. ", with no likes, comments, or sharing") and re-check.
+    # Strip qualifying omission/clarity phrases and re-check for any remaining negation cue.
     stripped = _QUALIFYING_OMISSION_RE.sub(" ", straight)
     return bool(_NEGATION_CUE_RE.search(stripped))
 

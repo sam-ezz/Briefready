@@ -148,7 +148,13 @@ def evaluate_claim(
     else:
         if has_negation_context(ev, search_msgs):
             certainty = "unclear"
-            final_question = _NEGATION_NON_EXCLUSION_QUESTION
+            snippet = ev.quote.strip()
+            if len(snippet) > 60:
+                snippet = snippet[:57].rstrip() + "..."
+            final_question = (
+                question.strip()
+                or f'You wrote "{snippet}" — should this be included or excluded?'
+            )
 
     return (
         Item(
