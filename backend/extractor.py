@@ -13,7 +13,7 @@ from backend.models import ExtractionDraft, Message
 from backend.prompts import EXTRACTOR_SYSTEM_PROMPT
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
-EXTRACTION_TIMEOUT_SECONDS = 30.0
+EXTRACTION_TIMEOUT_SECONDS = 60.0
 
 
 class ExtractionError(Exception):
