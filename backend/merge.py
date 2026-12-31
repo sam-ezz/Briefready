@@ -14,6 +14,7 @@ from backend.models import (
     Element,
     Item,
     Message,
+    NamedItem,
     ProjectState,
     ReplyDelta,
     UnverifiedItem,
@@ -239,8 +240,27 @@ def merge_reply_delta(
     else:
         unnamed_buttons = patch_item(state.unnamed_buttons, cap_unclear=True)
 
-    # 6. Notes (keep existing + append verified new ones)
-    vague_terms = [patch_item(t, cap_unclear=True) for t in state.vague_terms]
+    # 6. Notes (keep existing NamedItem labels + append verified new ones)
+    def patch_named_item(
+        note: NamedItem,
+        *,
+        cap_unclear: bool = False,
+        is_exclusion: bool = False,
+        check_removal: bool = False,
+    ) -> NamedItem:
+        base_item = Item(**note.model_dump(exclude={"label"}))
+        updated = patch_item(
+            base_item,
+            cap_unclear=cap_unclear,
+            is_exclusion=is_exclusion,
+        )
+        if check_removal:
+            updated = maybe_mark_removal(updated)
+        return NamedItem(label=note.label, **updated.model_dump())
+
+    vague_terms = [
+        patch_named_item(t, cap_unclear=True) for t in state.vague_terms
+    ]
     added_vague = _gate_notes(
         prefix="vague",
         target_list="vagueTerms",
@@ -256,7 +276,7 @@ def merge_reply_delta(
         vague_terms.extend(n.model_copy(update={"changed": True}) for n in added_vague)
 
     other_requirements = [
-        maybe_mark_removal(patch_item(r)) for r in state.other_requirements
+        patch_named_item(r, check_removal=True) for r in state.other_requirements
     ]
     added_reqs = _gate_notes(
         prefix="req",
@@ -271,7 +291,9 @@ def merge_reply_delta(
         changes_count += len(added_reqs)
         other_requirements.extend(n.model_copy(update={"changed": True}) for n in added_reqs)
 
-    exclusions = [patch_item(e, is_exclusion=True) for e in state.exclusions]
+    exclusions = [
+        patch_named_item(e, is_exclusion=True) for e in state.exclusions
+    ]
     added_excl = _gate_notes(
         prefix="excl",
         target_list="exclusions",
