@@ -389,13 +389,17 @@ export function App({
   }
 
   return (
-    <div className="min-h-screen text-[#14181f]">
-      {/* Sticky studio header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
+    <div className="min-h-screen text-[#12161d]">
+      {/* Studio header — sticky on desktop so mobile viewport stays roomy */}
+      <header className="z-20 border-b border-slate-200/90 bg-white/94 backdrop-blur-md lg:sticky lg:top-0">
+        <div
+          className={`mx-auto px-4 py-3 transition-all duration-300 sm:px-6 ${
+            state ? "max-w-[1380px]" : "max-w-5xl"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <BrandMark className="h-9 w-9 shrink-0 shadow-xs" />
+              <BrandMark className="h-9 w-9 shrink-0 shadow-xs transition-transform duration-200 hover:scale-105" />
               <div>
                 <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
                   BriefReady
@@ -451,7 +455,7 @@ export function App({
                     <button
                       type="button"
                       onClick={() => switchSample("b-after")}
-                      className="inline-flex items-center gap-1.5 rounded-[0.625rem] border border-sky-700 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-950 transition hover:bg-sky-100 sm:text-sm"
+                      className="inline-flex items-center gap-1.5 rounded-[0.65rem] border border-sky-700 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-950 shadow-2xs transition duration-180 hover:-translate-y-0.5 hover:bg-sky-100 hover:shadow-xs active:scale-95 sm:text-sm"
                     >
                       <ReplyIcon className="h-3.5 w-3.5" />
                       Apply sample reply
@@ -469,7 +473,7 @@ export function App({
                   <button
                     type="button"
                     onClick={handleClearSession}
-                    className="inline-flex items-center gap-1 rounded-[0.625rem] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-900"
+                    className="inline-flex items-center gap-1 rounded-[0.65rem] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition duration-180 hover:-translate-y-0.5 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-900 active:scale-95"
                     title="Delete / clear session"
                   >
                     <TrashIcon className="h-3.5 w-3.5" />
@@ -509,7 +513,7 @@ export function App({
                 >
                   {counts.confirmed > 0 ? (
                     <div
-                      className="h-full bg-emerald-600 transition-all duration-300"
+                      className="h-full bg-emerald-600 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
                         width: `${(counts.confirmed / totalCount) * 100}%`,
                       }}
@@ -517,7 +521,7 @@ export function App({
                   ) : null}
                   {counts.markedByYou > 0 ? (
                     <div
-                      className="h-full bg-slate-700 transition-all duration-300"
+                      className="h-full bg-slate-700 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
                         width: `${(counts.markedByYou / totalCount) * 100}%`,
                       }}
@@ -525,7 +529,7 @@ export function App({
                   ) : null}
                   {counts.unclear > 0 ? (
                     <div
-                      className="h-full bg-amber-500 transition-all duration-300"
+                      className="h-full bg-amber-500 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
                         width: `${(counts.unclear / totalCount) * 100}%`,
                       }}
@@ -533,7 +537,7 @@ export function App({
                   ) : null}
                   {counts.missing > 0 ? (
                     <div
-                      className="h-full bg-rose-500 transition-all duration-300"
+                      className="h-full bg-rose-500 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
                         width: `${(counts.missing / totalCount) * 100}%`,
                       }}
@@ -546,14 +550,18 @@ export function App({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+      <main
+        className={`mx-auto space-y-6 px-4 py-6 sm:px-6 ${
+          state ? "max-w-[1380px]" : "max-w-5xl"
+        }`}
+      >
         {/* Clean focused intro strip only when landing on empty intake */}
         {!state ? (
-          <div className="mb-1 max-w-3xl">
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <div className="br-fade-up mb-1 max-w-3xl">
+            <h2 className="text-balance text-3xl font-extrabold leading-[1.15] tracking-tight text-slate-900 sm:text-4xl">
               Separate what the client actually said from what is still unknown.
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-[15px]">
+            <p className="mt-3 max-w-2xl text-balance text-sm leading-relaxed text-slate-600 sm:text-[15px]">
               Paste a vague email, WhatsApp chat, or project brief. BriefReady maps every button and screen onto an interactive skeleton backed strictly by exact verbatim quotes—never invented requirements.
             </p>
           </div>
@@ -570,34 +578,34 @@ export function App({
 
         {/* Optional three-point trust strip on landing */}
         {!state ? (
-          <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
-            <div className="br-card-subtle p-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+          <div className="br-fade-up grid grid-cols-1 gap-3.5 pt-1 sm:grid-cols-3">
+            <div className="br-card-subtle p-4 sm:p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                 01 · Exact Proof Only
               </p>
-              <p className="mt-1 text-sm font-bold text-slate-900">
+              <p className="mt-1.5 text-sm font-bold text-slate-900">
                 No quote, no green badge
               </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
                 Code verifies every claimed quote verbatim inside the client’s original message before anything turns confirmed.
               </p>
             </div>
-            <div className="br-card-subtle p-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+            <div className="br-card-subtle p-4 sm:p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
                 02 · Per-State Skeleton
               </p>
-              <p className="mt-1 text-sm font-bold text-slate-900">
+              <p className="mt-1.5 text-sm font-bold text-slate-900">
                 Button ≠ Screen content
               </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
                 Click any top box or bottom nav circle to inspect what it opens—exposing buttons whose screens are still TBC.
               </p>
             </div>
-            <div className="br-card-subtle p-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-rose-800">
+            <div className="br-card-subtle p-4 sm:p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-rose-800">
                 03 · Ready to Send Back
               </p>
-              <p className="mt-1 text-sm font-bold text-slate-900">
+              <p className="mt-1.5 text-sm font-bold text-slate-900">
                 Questions, checklist &amp; brief
               </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
@@ -611,7 +619,7 @@ export function App({
         {state && showReplyBox ? (
           <section
             aria-label="Add client reply"
-            className="br-card border-sky-200 bg-sky-50/40 p-4"
+            className="br-card br-fade-up border-sky-200 bg-sky-50/45 p-4 sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">
@@ -620,7 +628,7 @@ export function App({
               <button
                 type="button"
                 onClick={() => setShowReplyBox(false)}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-900"
+                className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 transition hover:bg-white hover:text-slate-900"
               >
                 Close
               </button>
@@ -630,7 +638,7 @@ export function App({
               onChange={(e) => setReplyDraft(e.target.value)}
               rows={3}
               placeholder="Paste the client's reply here to keep it pinned in Original messages…"
-              className="mt-2.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="mt-2.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 transition focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:outline-none"
             />
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <button
@@ -649,7 +657,10 @@ export function App({
         ) : null}
 
         {state ? (
-          <>
+          <div
+            key={sampleKey ?? "custom"}
+            className="br-fade-up space-y-5"
+          >
             {/* Mobile tab toggle (lg+ shows both columns side by side) */}
             <div
               role="group"
@@ -682,12 +693,12 @@ export function App({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,410px)_minmax(0,1fr)] lg:items-start">
               <div
                 data-testid="original-panel"
                 className={`${
-                  mobileTab === "original" ? "block" : "hidden"
-                } lg:sticky lg:top-28 lg:block`}
+                  mobileTab === "original" ? "block br-tab-enter" : "hidden"
+                } lg:sticky lg:top-[7.5rem] lg:block`}
               >
                 <OriginalMessages
                   messages={state.messages}
@@ -699,8 +710,8 @@ export function App({
 
               <div
                 data-testid="skeleton-panel"
-                className={`space-y-5 ${
-                  mobileTab === "skeleton" ? "block" : "hidden"
+                className={`br-no-anchor space-y-6 ${
+                  mobileTab === "skeleton" ? "block br-tab-enter" : "hidden"
                 } lg:block`}
               >
                 <SkeletonPanel
@@ -711,6 +722,7 @@ export function App({
                   onSelect={handleSelectControl}
                   onSeeInOriginal={handleSeeControlInOriginal}
                   onEditItem={handleEditItem}
+                  statusSummary={counts ? formatStatusCounts(counts) : undefined}
                 />
 
                 <BriefOutputPanel state={state} />
@@ -729,7 +741,7 @@ export function App({
                 />
               </div>
             </div>
-          </>
+          </div>
         ) : null}
       </main>
     </div>

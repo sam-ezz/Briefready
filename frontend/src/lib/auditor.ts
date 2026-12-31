@@ -166,6 +166,8 @@ export interface ChecklistEntry {
   origin: Item["origin"];
   quote: string | null;
   category: "screen" | "scope" | "requirement";
+  priority: PrioritizedQuestion["priority"];
+  priorityLabel: string;
 }
 
 /** Collect prioritized client questions from all unclear/missing items. */
@@ -228,57 +230,153 @@ export function buildPrioritizedQuestions(
   return list;
 }
 
-/** Build deliverables checklist strictly from validated ProjectState. */
+/** Build deliverables checklist in the exact same priority order as Questions. */
 export function buildChecklist(state: ProjectState): ChecklistEntry[] {
   const entries: ChecklistEntry[] = [];
+  const seenQuestions = new Set<string>();
 
-  for (const el of state.elements) {
+  const pushEntry = (
+    id: string,
+    label: string,
+    item: Item,
+    category: ChecklistEntry["category"],
+    priority: PrioritizedQuestion["priority"],
+    priorityLabel: string,
+    dedupeByQuestion = false,
+  ) => {
+    const q = item.question.trim().toLowerCase();
+    if (dedupeByQuestion && q && seenQuestions.has(q)) return;
+    if (q) seenQuestions.add(q);
     entries.push({
-      id: `chk-${el.id}-exists`,
-      label: `${el.label} (${el.area === "top" ? "top bar" : "bottom nav"})`,
-      status: el.exists.certainty,
-      origin: el.exists.origin,
-      quote: el.exists.evidence?.quote ?? el.exists.text,
-      category: "screen",
-    });
-    entries.push({
-      id: `chk-${el.id}-opens`,
-      label: `Define what "${el.label}" opens`,
-      status: el.opens.certainty,
-      origin: el.opens.origin,
-      quote: el.opens.evidence?.quote ?? el.opens.text,
-      category: "screen",
-    });
-  }
-
-  const slotEntries: Array<[Item, string]> = [
-    [state.slots.pageCount, "Confirm exact page / screen count"],
-    [state.slots.visualStyle, "Confirm visual style direction"],
-    [state.slots.contentOwnership, "Confirm copy & asset ownership"],
-    [state.slots.deadline, "Confirm hard deadline"],
-    [state.slots.definitionOfDone, "Confirm definition of done"],
-  ];
-
-  for (const [item, label] of slotEntries) {
-    entries.push({
-      id: `chk-${item.id}`,
+      id,
       label,
       status: item.certainty,
       origin: item.origin,
       quote: item.evidence?.quote ?? item.text,
-      category: "scope",
+      category,
+      priority,
+      priorityLabel,
     });
+  };
+
+  // 1. Scope blockers first (matches buildPrioritizedQuestions)
+  if (state.unnamedButtons.certainty === "unclear") {
+    pushEntry(
+      `chk-${state.unnamedButtons.id}`,
+      "Clarify unnamed buttons",
+      state.unnamedButtons,
+      "scope",
+      "blocker",
+      "Scope blocker",
+    );
+  }
+  pushEntry(
+    `chk-${state.slots.pageCount.id}`,
+    "Confirm exact page / screen count",
+    state.slots.pageCount,
+    "scope",
+    "blocker",
+    "Scope blocker",
+  );
+  pushEntry(
+    `chk-${state.slots.deadline.id}`,
+    "Confirm hard deadline",
+    state.slots.deadline,
+    "scope",
+    "blocker",
+    "Scope blocker",
+  );
+  pushEntry(
+    `chk-${state.slots.definitionOfDone.id}`,
+    "Confirm definition of done",
+    state.slots.definitionOfDone,
+    "scope",
+    "blocker",
+    "Scope blocker",
+  );
+
+  // 2. Screens & flow (matches buildPrioritizedQuestions)
+  pushEntry(
+    `chk-${state.homeScreen.id}`,
+    "Confirm home screen content",
+    state.homeScreen,
+    "screen",
+    "interaction",
+    "Screen & flow",
+  );
+  for (const el of state.elements) {
+    pushEntry(
+      `chk-${el.id}-exists`,
+      `${el.label} (${el.area === "top" ? "top bar" : "bottom nav"})`,
+      el.exists,
+      "screen",
+      "interaction",
+      "Screen & flow",
+    );
+    pushEntry(
+      `chk-${el.id}-opens`,
+      `Define what "${el.label}" opens`,
+      el.opens,
+      "screen",
+      "interaction",
+      "Screen & flow",
+    );
   }
 
+  // 3. Details & subjective wording (matches buildPrioritizedQuestions)
+  pushEntry(
+    `chk-${state.slots.visualStyle.id}`,
+    "Confirm visual style direction",
+    state.slots.visualStyle,
+    "scope",
+    "detail",
+    "Details",
+  );
+  pushEntry(
+    `chk-${state.slots.contentOwnership.id}`,
+    "Confirm copy & asset ownership",
+    state.slots.contentOwnership,
+    "scope",
+    "detail",
+    "Details",
+  );
+  for (const term of state.vagueTerms) {
+    const overlapsSlot = [
+      state.slots.pageCount,
+      state.slots.visualStyle,
+      state.slots.contentOwnership,
+      state.slots.deadline,
+      state.slots.definitionOfDone,
+    ].some(
+      (slot) =>
+        slot.evidence &&
+        term.evidence &&
+        slot.evidence.messageId === term.evidence.messageId &&
+        term.evidence.start < slot.evidence.end &&
+        slot.evidence.start < term.evidence.end,
+    );
+    if (!overlapsSlot) {
+      pushEntry(
+        `chk-${term.id}`,
+        `Clarify "${term.label}"`,
+        term,
+        "requirement",
+        "detail",
+        "Details",
+        true,
+      );
+    }
+  }
   for (const req of state.otherRequirements) {
-    entries.push({
-      id: `chk-${req.id}`,
-      label: req.label,
-      status: req.certainty,
-      origin: req.origin,
-      quote: req.evidence?.quote ?? req.text,
-      category: "requirement",
-    });
+    pushEntry(
+      `chk-${req.id}`,
+      req.label,
+      req,
+      "requirement",
+      "detail",
+      "Details",
+      true,
+    );
   }
 
   return entries;
@@ -296,10 +394,10 @@ export function formatBriefText(state: ProjectState): string {
 
   const statusTag = (item: Item) => {
     if (item.certainty === "confirmed") {
-      return item.origin === "user" ? "[Marked by you]" : "[Confirmed by client]";
+      return item.origin === "user" ? "(Marked by you)" : "(Confirmed by client)";
     }
-    if (item.certainty === "unclear") return "[Unclear — TBC]";
-    return "[Missing — TBC]";
+    if (item.certainty === "unclear") return "(Unclear — TBC)";
+    return "(Missing — TBC)";
   };
 
   const renderLine = (label: string, item: Item) => {
@@ -317,16 +415,16 @@ export function formatBriefText(state: ProjectState): string {
   if (state.elements.length > 0) {
     lines.push("", "CONTROLS & SCREENS", "------------------");
     for (const el of state.elements) {
+      const label = statusTag(el.exists).slice(1, -1);
       lines.push(
-        `- ${el.label} (${el.area === "top" ? "Top bar" : "Bottom nav"}): ${statusTag(el.exists)}`,
+        `- ${el.label} (${el.area === "top" ? "Top bar" : "Bottom nav"}) — ${label}`,
       );
-      lines.push(
-        `  -> Opens: ${el.opens.text ? `"${el.opens.text}"` : "To be confirmed"} ${statusTag(el.opens)}`,
-      );
+      const opensText = el.opens.text ? `"${el.opens.text}"` : "To be confirmed";
+      lines.push(`  -> Opens: ${opensText} ${statusTag(el.opens)}`);
     }
     if (state.unnamedButtons.certainty === "unclear") {
       lines.push(
-        `- Other buttons: ${state.unnamedButtons.text ? `"${state.unnamedButtons.text}"` : "TBC"} [Unclear — TBC]`,
+        `- Other buttons: ${state.unnamedButtons.text ? `"${state.unnamedButtons.text}"` : "TBC"} (Unclear — TBC)`,
       );
     }
   }
@@ -349,7 +447,7 @@ export function formatBriefText(state: ProjectState): string {
   if (questions.length > 0) {
     lines.push("", "OPEN QUESTIONS FOR CLIENT", "-------------------------");
     questions.forEach((q, idx) => {
-      lines.push(`${idx + 1}. [${q.priorityLabel}] ${q.question}`);
+      lines.push(`${idx + 1}. ${q.question}`);
     });
   }
 

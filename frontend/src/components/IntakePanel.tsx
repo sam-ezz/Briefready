@@ -225,10 +225,10 @@ export function IntakePanel({
   return (
     <section
       aria-labelledby="intake-heading"
-      className="br-card overflow-hidden"
+      className="br-card br-fade-up overflow-hidden"
     >
       {/* Top header strip with mode switch */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-[#fafaf7] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-[#fafaf6] px-5 py-3.5">
         <div>
           <h2
             id="intake-heading"
@@ -245,17 +245,17 @@ export function IntakePanel({
           <div
             role="tablist"
             aria-label="Input mode"
-            className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5"
+            className="relative inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={inputMode === "text"}
               onClick={() => setInputMode("text")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-200 ${
                 inputMode === "text"
                   ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  : "text-slate-600 hover:text-slate-950"
               }`}
             >
               <SparkIcon className="h-3.5 w-3.5" />
@@ -266,10 +266,10 @@ export function IntakePanel({
               role="tab"
               aria-selected={inputMode === "audio"}
               onClick={() => setInputMode("audio")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-200 ${
                 inputMode === "audio"
                   ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  : "text-slate-600 hover:text-slate-950"
               }`}
             >
               <MicIcon className="h-3.5 w-3.5" />
@@ -281,7 +281,7 @@ export function IntakePanel({
             <div className="flex items-center gap-2">
               <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-slate-200 sm:block">
                 <div
-                  className={`h-full rounded-full transition-all duration-150 ${
+                  className={`h-full rounded-full transition-all duration-200 ${
                     charPct > 90
                       ? "bg-rose-600"
                       : charPct > 70
@@ -302,9 +302,9 @@ export function IntakePanel({
         </div>
       </div>
 
-      <div className="p-5">
+      <div className="p-5 sm:p-6">
         {inputMode === "text" ? (
-          <>
+          <div key="intake-text" className="br-tab-enter">
             <label htmlFor="client-request-input" className="sr-only">
               Client request text
             </label>
@@ -314,8 +314,8 @@ export function IntakePanel({
               onChange={(e) => handleTextChange(e.target.value)}
               maxLength={MAX_INTAKE_CHARS}
               rows={6}
-              placeholder="Paste the client's email, WhatsApp thread, or project request here…&#10;&#10;Example: “Need a modern booking website for my salon ASAP. Top search bar, Feed, Library, and 2 other buttons at the bottom.”"
-              className="w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm leading-relaxed text-slate-900 shadow-2xs transition placeholder:text-slate-400 focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none"
+              placeholder="Paste the client's email, WhatsApp thread, or request here…&#10;&#10;Example: “Need a modern booking website for my salon ASAP. Top search bar, Feed, Library, and 2 other buttons.”"
+              className="min-h-[12rem] w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm leading-relaxed text-slate-900 shadow-2xs transition placeholder:text-slate-400 focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none sm:min-h-[9.5rem]"
             />
 
             {parsed.speakers.length === 0 ? (
@@ -514,10 +514,10 @@ export function IntakePanel({
                 No sign-up required · Client text never logged
               </span>
             </div>
-          </>
+          </div>
         ) : (
           /* Call Audio Input Mode with Mandatory Consent Gate & 3–5s Pre-Roll Proof Playback */
-          <div className="space-y-4">
+          <div key="intake-audio" className="br-tab-enter space-y-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
               <label className="flex cursor-pointer items-start gap-2.5">
                 <input

@@ -1,8 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import sampleAJson from "../../../fixtures/sample-a.json";
 import sampleBAfterJson from "../../../fixtures/sample-b-after.json";
 import { App } from "../App";
-import { auditProjectState } from "../lib/auditor";
+import {
+  auditProjectState,
+  buildChecklist,
+  buildPrioritizedQuestions,
+  formatBriefText,
+} from "../lib/auditor";
 import type { ProjectState } from "../types/state";
 
 describe("Master Plan Features: Auditor, Brief Output, Two-Way Sync & Audio Pre-Roll", () => {
@@ -20,6 +26,43 @@ describe("Master Plan Features: Auditor, Brief Output, Two-Way Sync & Audio Pre-
     ).toBe(true);
   });
 
+  it("orders checklist items identically to prioritized questions and removes bracket tags from brief", () => {
+    const sampleA = sampleAJson as ProjectState;
+    const questions = buildPrioritizedQuestions(sampleA);
+    const checklist = buildChecklist(sampleA);
+
+    const priorityRank = { blocker: 0, interaction: 1, detail: 2 } as const;
+    const qRanks = questions.map((q) => priorityRank[q.priority]);
+    const cRanks = checklist.map((c) => priorityRank[c.priority]);
+
+    expect(qRanks).toEqual([...qRanks].sort((a, b) => a - b));
+    expect(cRanks).toEqual([...cRanks].sort((a, b) => a - b));
+
+    // Confirm slot order matches: pageCount -> deadline -> definitionOfDone -> homeScreen -> visualStyle -> contentOwnership
+    const cLabels = checklist.map((c) => c.label);
+    expect(cLabels.indexOf("Confirm exact page / screen count")).toBeLessThan(
+      cLabels.indexOf("Confirm hard deadline"),
+    );
+    expect(cLabels.indexOf("Confirm hard deadline")).toBeLessThan(
+      cLabels.indexOf("Confirm definition of done"),
+    );
+    expect(cLabels.indexOf("Confirm definition of done")).toBeLessThan(
+      cLabels.indexOf("Confirm home screen content"),
+    );
+    expect(cLabels.indexOf("Confirm home screen content")).toBeLessThan(
+      cLabels.indexOf("Confirm visual style direction"),
+    );
+    expect(cLabels.indexOf("Confirm visual style direction")).toBeLessThan(
+      cLabels.indexOf("Confirm copy & asset ownership"),
+    );
+
+    const brief = formatBriefText(sampleA);
+    expect(brief).not.toMatch(/\[Scope blocker\]/);
+    expect(brief).not.toMatch(/\[Screen & flow\]/);
+    expect(brief).not.toMatch(/\[Details\]/);
+    expect(brief).toMatch(/1\. How many pages or screens/);
+  });
+
   it("switches BriefOutputPanel tabs across Questions, Checklist, Draft brief, and Proof audit", () => {
     render(<App initialSample="b-after" />);
 
@@ -29,9 +72,15 @@ describe("Master Plan Features: Auditor, Brief Output, Two-Way Sync & Audio Pre-
       "true",
     );
 
+    // Individual copy buttons and Copy top 5 for >5 questions
+    expect(screen.getByRole("button", { name: "Copy top 5" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy all" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy question 1" })).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("tab", { name: /Checklist/i }));
     const checkboxes = screen.getAllByRole("checkbox");
     expect(checkboxes.length).toBeGreaterThan(0);
+    expect(screen.getByText("01")).toBeInTheDocument();
     fireEvent.click(checkboxes[0]);
     expect(checkboxes[0]).toBeChecked();
 
@@ -74,6 +123,23 @@ describe("Master Plan Features: Auditor, Brief Output, Two-Way Sync & Audio Pre-
     expect(screen.getByTestId("status-counts")).toHaveTextContent(
       "1 marked by you",
     );
+  });
+
+  it("opens skeleton in full screen, toggles Centered/Wide, and closes with Escape", () => {
+    render(<App initialSample="b-after" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    const dialog = screen.getByRole("dialog", { name: "Screen skeleton" });
+    expect(dialog).toBeInTheDocument();
+
+    const wideBtn = within(dialog).getByRole("button", { name: "Wide" });
+    fireEvent.click(wideBtn);
+    expect(wideBtn).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Screen skeleton" }),
+    ).not.toBeInTheDocument();
   });
 
   it("calculates 3-second pre-roll seek on Call Audio tab", () => {
