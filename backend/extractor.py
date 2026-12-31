@@ -87,16 +87,19 @@ class GeminiExtractor:
             from google import genai
             from google.genai import types
 
+            api_key = (os.getenv("GEMINI_API_KEY") or "").strip() or None
             # Turn off SDK internal retries so one extraction has bounded attempts/time.
             self._client = genai.Client(
+                api_key=api_key,
                 http_options=types.HttpOptions(
                     retry_options=types.HttpRetryOptions(attempts=1)
-                )
+                ),
             )
         return self._client
 
     def _call_once(self, payload_json: str, timeout: float) -> str:
         import httpx2
+        import logging
 
         client = self._get_client()
         response_format = {
@@ -124,6 +127,12 @@ class GeminiExtractor:
             status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
             if status_code == 429 or "RESOURCE_EXHAUSTED" in exc_name.upper():
                 raise ExtractionQuotaError("Model quota reached.") from exc
+            logging.getLogger("briefready.extractor").warning(
+                "upstream_error type=%s status=%s model=%s",
+                exc_name,
+                status_code,
+                self.model,
+            )
             raise ExtractionError("Upstream extraction failed.") from exc
 
         text = getattr(interaction, "output_text", None)
