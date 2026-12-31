@@ -12,11 +12,12 @@ export interface VisualStyle {
 }
 
 /**
- * Single source of truth for status styling and accessibility redundancy.
- * - Green fill is strictly for client-confirmed items only (solid border + ✓).
- * - User-marked items use a neutral outline and "Marked by you" label (✎).
- * - Unclear uses dashed amber (?).
- * - Missing / TBC uses dotted rose (!).
+ * Single source of truth for BriefReady V2 4-color status styling:
+ * - Confirmed (Green, solid, ✓): verified client quote.
+ * - Up to you / flexible (Blue, solid, ✦): client gave you freedom to decide.
+ * - Unclear (Amber/Yellow, dashed, ?): ambiguous or needs detail.
+ * - Missing / TBC (Rose/Red, dotted, !): not specified yet.
+ * - User-marked items carry "Marked by you" (never spoof client-confirmed green).
  */
 export function getItemStyle(
   certainty: Certainty,
@@ -32,6 +33,17 @@ export function getItemStyle(
         badgeClass:
           "bg-slate-100 border border-solid border-slate-700 text-slate-900",
         dotClass: "bg-slate-700",
+      };
+    }
+    if (certainty === "flexible") {
+      return {
+        symbol: "✦",
+        label: "Up to you · Marked by you",
+        surfaceClass:
+          "bg-sky-50/90 border-2 border-solid border-sky-700 text-sky-950 shadow-xs",
+        badgeClass:
+          "bg-sky-100 border border-solid border-sky-700 text-sky-950",
+        dotClass: "bg-sky-600",
       };
     }
     if (certainty === "unclear") {
@@ -65,6 +77,18 @@ export function getItemStyle(
       badgeClass:
         "bg-emerald-100/90 border border-solid border-emerald-700 text-emerald-950",
       dotClass: "bg-emerald-600",
+    };
+  }
+
+  if (certainty === "flexible") {
+    return {
+      symbol: "✦",
+      label: "Up to you",
+      surfaceClass:
+        "bg-sky-50/90 border-2 border-solid border-sky-700 text-sky-950 shadow-xs",
+      badgeClass:
+        "bg-sky-100/90 border border-solid border-sky-700 text-sky-950",
+      dotClass: "bg-sky-500",
     };
   }
 

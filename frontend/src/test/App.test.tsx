@@ -130,7 +130,7 @@ describe("BriefReady Review & Skeleton UI (Intake default per §10)", () => {
     );
   });
 
-  it("loads Sample A with exact counts and missing Other buttons circle", () => {
+  it("loads Sample A with exact counts and hides Other buttons when none are mentioned (V2)", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Try sample A" }));
@@ -138,13 +138,7 @@ describe("BriefReady Review & Skeleton UI (Intake default per §10)", () => {
       "1 confirmed, 2 unclear, 4 missing",
     );
 
-    const otherBtn = screen.getByTestId("control-other-buttons");
-    fireEvent.click(otherBtn);
-    expect(screen.getByTestId("circle-other-buttons")).toHaveAttribute(
-      "data-certainty",
-      "missing",
-    );
-    expect(screen.getByTestId("main-display")).toHaveTextContent("Not specified.");
+    expect(screen.queryByTestId("control-other-buttons")).not.toBeInTheDocument();
     expect(screen.getByTestId("derived-button-summary")).toHaveAttribute(
       "data-certainty",
       "missing",

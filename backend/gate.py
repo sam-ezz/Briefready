@@ -1,19 +1,24 @@
-"""Deterministic code gate converting ExtractionDraft into ProjectState (§7 & §18)."""
+"""Deterministic V2 code gate converting ExtractionDraft into ProjectState."""
 
 from __future__ import annotations
 
 import re
 
 from backend.models import (
+    AnalysisMode,
     Claim,
     Conflict,
     Element,
+    ElementDraft,
     ExtractionDraft,
     Item,
     Message,
     NamedItem,
     Note,
     ProjectState,
+    ScreenSection,
+    ScreenSectionDraft,
+    SectionAction,
     Slot,
     Slots,
     UnverifiedItem,
@@ -36,6 +41,16 @@ _NEGATION_NON_EXCLUSION_QUESTION = (
 _EXCLUSION_NO_NEGATION_QUESTION = (
     "Please confirm whether you want to exclude or include this."
 )
+
+# Container bar labels that should never appear as clickable buttons inside themselves.
+_CONTAINER_BAR_LABELS = re.compile(
+    r"^(?:bottom\s+)?(?:nav(?:igation)?|tab|menu|app|top|header|footer)\s*(?:bar|dock|strip)?$",
+    re.IGNORECASE,
+)
+
+
+def is_container_bar_label(label: str) -> bool:
+    return bool(_CONTAINER_BAR_LABELS.match(label.strip()))
 
 
 def _slugify(text: str) -> str:
@@ -63,7 +78,7 @@ def _missing_item(item_id: str, question: str) -> Item:
     )
 
 
-def _evaluate_claim(
+def evaluate_claim(
     *,
     item_id: str,
     claim: Claim,
@@ -72,14 +87,16 @@ def _evaluate_claim(
     messages: list[Message],
     cap_unclear: bool = False,
     is_exclusion: bool = False,
+    allowed_messages: list[Message] | None = None,
 ) -> tuple[Item, bool]:
     """Return (Item, quote_failed_verification)."""
     q_text = question.strip() or fallback_question
+    search_msgs = allowed_messages if allowed_messages is not None else messages
 
     if claim.kind == "absent":
         return _missing_item(item_id, fallback_question if not question.strip() else q_text), False
 
-    ev = verify_quote(claim.quote, messages, preferred_message_id=claim.message_id)
+    ev = verify_quote(claim.quote, search_msgs, preferred_message_id=claim.message_id)
     if ev is None:
         return _missing_item(item_id, q_text), True
 
@@ -98,6 +115,22 @@ def _evaluate_claim(
             False,
         )
 
+    if claim.kind == "flexible":
+        # Blue "Up to you" — requires exact verified client quote; generates no question.
+        return (
+            Item(
+                id=item_id,
+                certainty="flexible" if not cap_unclear else "unclear",
+                origin="client",
+                text=ev.quote,
+                evidence=ev,
+                question="" if not cap_unclear else q_text,
+                changed=False,
+                conflict=None,
+            ),
+            False,
+        )
+
     # claim.kind == "stated" with a verified unique client quote.
     certainty = "confirmed"
     final_question = ""
@@ -109,13 +142,11 @@ def _evaluate_claim(
         certainty = "unclear"
         final_question = q_text
     elif is_exclusion:
-        # Exclusions may be confirmed ONLY if the quote or its clause has a negation cue.
-        if not has_negation_context(ev, messages):
+        if not has_negation_context(ev, search_msgs):
             certainty = "unclear"
             final_question = _EXCLUSION_NO_NEGATION_QUESTION
     else:
-        # Non-exclusion claims with a negation cue inside, before, or after must NOT be confirmed.
-        if has_negation_context(ev, messages):
+        if has_negation_context(ev, search_msgs):
             certainty = "unclear"
             final_question = _NEGATION_NON_EXCLUSION_QUESTION
 
@@ -167,7 +198,7 @@ def _gate_slot(
 ) -> Item:
     if slot is None:
         return _missing_item(item_id, fallback_question)
-    item, failed = _evaluate_claim(
+    item, failed = evaluate_claim(
         item_id=item_id,
         claim=slot.claim,
         question=slot.question,
@@ -197,13 +228,15 @@ def _gate_notes(
     unverified: list[UnverifiedItem],
     cap_unclear: bool = False,
     is_exclusion: bool = False,
+    allowed_messages: list[Message] | None = None,
+    start_index: int = 1,
 ) -> list[NamedItem]:
     out: list[NamedItem] = []
-    for idx, note in enumerate(notes, start=1):
+    for idx, note in enumerate(notes, start=start_index):
         label = _clamp_label(note.label)
         item_id = f"{prefix}-{_slugify(label)}-{idx}"
-        fallback = f"What did you mean by \"{label}\"?"
-        item, failed = _evaluate_claim(
+        fallback = f'What did you mean by "{label}"?'
+        item, failed = evaluate_claim(
             item_id=item_id,
             claim=note.claim,
             question=note.question,
@@ -211,6 +244,7 @@ def _gate_notes(
             messages=messages,
             cap_unclear=cap_unclear,
             is_exclusion=is_exclusion,
+            allowed_messages=allowed_messages,
         )
         if failed:
             unverified.append(
@@ -230,88 +264,195 @@ def _gate_notes(
     return out
 
 
-def gate_extraction(draft: ExtractionDraft, messages: list[Message]) -> ProjectState:
-    """Convert an AI ExtractionDraft into a verified ProjectState."""
+def gate_element_draft(
+    draft_el: ElementDraft,
+    *,
+    existing_elements: dict[tuple[str, str], Element],
+    messages: list[Message],
+    unverified: list[UnverifiedItem],
+    allowed_messages: list[Message] | None = None,
+) -> Element | None:
+    """Gate one ElementDraft, skipping container bars and invalid quotes."""
+    label = _clamp_label(draft_el.label)
+    if is_container_bar_label(label):
+        return None
+
+    key = (label.casefold(), draft_el.area)
+    if key in existing_elements:
+        el_id = existing_elements[key].id
+    else:
+        used_ids = {e.id for e in existing_elements.values()}
+        slug = _slugify(label)
+        base_id = f"el-{slug}"
+        if base_id not in used_ids:
+            el_id = base_id
+        else:
+            area_id = f"el-{draft_el.area}-{slug}"
+            if area_id not in used_ids:
+                el_id = area_id
+            else:
+                suffix = 2
+                while f"{area_id}-{suffix}" in used_ids:
+                    suffix += 1
+                el_id = f"{area_id}-{suffix}"
+
+    exists_fallback = f"Should there be a {label} control?"
+    opens_fallback = f"What should {label} show?"
+
+    exists_item, exists_failed = evaluate_claim(
+        item_id=f"{el_id}-exists",
+        claim=draft_el.exists,
+        question=draft_el.exists_question,
+        fallback_question=exists_fallback,
+        messages=messages,
+        allowed_messages=allowed_messages,
+    )
+
+    if draft_el.exists.kind == "absent":
+        return None
+
+    if exists_failed:
+        unverified.append(
+            UnverifiedItem(
+                id=f"unv-{len(unverified) + 1}",
+                label=label,
+                target="element",
+                target_id=None,
+                area=draft_el.area,
+                question=draft_el.exists_question.strip() or exists_fallback,
+            )
+        )
+        return None
+
+    opens_item, opens_failed = evaluate_claim(
+        item_id=f"{el_id}-opens",
+        claim=draft_el.opens,
+        question=draft_el.opens_question,
+        fallback_question=opens_fallback,
+        messages=messages,
+        allowed_messages=allowed_messages,
+    )
+    if opens_failed:
+        unverified.append(
+            UnverifiedItem(
+                id=f"unv-{len(unverified) + 1}",
+                label=f"{label} screen",
+                target="screen",
+                target_id=el_id,
+                area=draft_el.area,
+                question=draft_el.opens_question.strip() or opens_fallback,
+            )
+        )
+
+    return Element(
+        id=el_id,
+        label=label,
+        area=draft_el.area,
+        exists=exists_item,
+        opens=opens_item,
+    )
+
+
+def _resolve_screen_id(screen_label: str, elements: list[Element]) -> str:
+    clean = screen_label.strip().casefold()
+    if not clean or clean in ("home", "home screen", "main", "main screen"):
+        return "home"
+    for el in elements:
+        if el.label.casefold() == clean or el.id.casefold() == clean:
+            return el.id
+    for el in elements:
+        if clean in el.label.casefold() or el.label.casefold() in clean:
+            return el.id
+    return "home"
+
+
+def gate_sections(
+    draft_sections: list[ScreenSectionDraft],
+    *,
+    elements: list[Element],
+    messages: list[Message],
+    unverified: list[UnverifiedItem],
+    allowed_messages: list[Message] | None = None,
+    start_index: int = 1,
+) -> list[ScreenSection]:
+    out: list[ScreenSection] = []
+    for idx, ds in enumerate(draft_sections, start=start_index):
+        title = _clamp_label(ds.title)
+        screen_id = _resolve_screen_id(ds.screen_label, elements)
+        sec_id = f"sec-{_slugify(screen_id)}-{_slugify(title)}-{idx}"
+        fallback = f"What should {title} show?"
+        content_item, failed = evaluate_claim(
+            item_id=f"{sec_id}-content",
+            claim=ds.content,
+            question=ds.question,
+            fallback_question=fallback,
+            messages=messages,
+            allowed_messages=allowed_messages,
+        )
+        if failed:
+            unverified.append(
+                UnverifiedItem(
+                    id=f"unv-{len(unverified) + 1}",
+                    label=title,
+                    target="section",
+                    target_id=screen_id,
+                    area=None,
+                    question=ds.question.strip() or fallback,
+                )
+            )
+            continue
+
+        actions: list[SectionAction] = []
+        for a_idx, ad in enumerate(ds.actions, start=1):
+            a_label = _clamp_label(ad.label)
+            a_id = f"{sec_id}-act-{_slugify(a_label)}-{a_idx}"
+            a_fallback = f"What should {a_label} do?"
+            detail_item, a_failed = evaluate_claim(
+                item_id=a_id,
+                claim=ad.detail,
+                question=ad.question,
+                fallback_question=a_fallback,
+                messages=messages,
+                allowed_messages=allowed_messages,
+            )
+            if a_failed:
+                continue
+            actions.append(SectionAction(id=a_id, label=a_label, detail=detail_item))
+
+        out.append(
+            ScreenSection(
+                id=sec_id,
+                screen_id=screen_id,
+                title=title,
+                shape=ds.shape,
+                order=ds.order,
+                content=content_item,
+                actions=actions,
+            )
+        )
+    out.sort(key=lambda s: (s.screen_id, s.order, s.id))
+    return out
+
+
+def gate_extraction(
+    draft: ExtractionDraft,
+    messages: list[Message],
+    mode: AnalysisMode = "detailed",
+) -> ProjectState:
+    """Convert an AI ExtractionDraft into a verified V2 ProjectState."""
     unverified: list[UnverifiedItem] = []
     elements_by_key: dict[tuple[str, str], Element] = {}
 
     for draft_el in draft.elements:
-        label = _clamp_label(draft_el.label)
-        key = (label.casefold(), draft_el.area)
-        if key in elements_by_key:
-            el_id = elements_by_key[key].id
-        else:
-            used_ids = {e.id for e in elements_by_key.values()}
-            slug = _slugify(label)
-            base_id = f"el-{slug}"
-            if base_id not in used_ids:
-                el_id = base_id
-            else:
-                area_id = f"el-{draft_el.area}-{slug}"
-                if area_id not in used_ids:
-                    el_id = area_id
-                else:
-                    suffix = 2
-                    while f"{area_id}-{suffix}" in used_ids:
-                        suffix += 1
-                    el_id = f"{area_id}-{suffix}"
-
-        exists_fallback = f"Should there be a {label} control?"
-        opens_fallback = f"What should {label} show?"
-
-        exists_item, exists_failed = _evaluate_claim(
-            item_id=f"{el_id}-exists",
-            claim=draft_el.exists,
-            question=draft_el.exists_question,
-            fallback_question=exists_fallback,
+        candidate = gate_element_draft(
+            draft_el,
+            existing_elements=elements_by_key,
             messages=messages,
+            unverified=unverified,
         )
-
-        # If exists is absent, do not draw and discard text.
-        if draft_el.exists.kind == "absent":
+        if candidate is None:
             continue
-
-        # If exists failed quote verification, do not draw; send to unverified without the quote.
-        if exists_failed:
-            unverified.append(
-                UnverifiedItem(
-                    id=f"unv-{len(unverified) + 1}",
-                    label=label,
-                    target="element",
-                    target_id=None,
-                    area=draft_el.area,
-                    question=draft_el.exists_question.strip() or exists_fallback,
-                )
-            )
-            continue
-
-        opens_item, opens_failed = _evaluate_claim(
-            item_id=f"{el_id}-opens",
-            claim=draft_el.opens,
-            question=draft_el.opens_question,
-            fallback_question=opens_fallback,
-            messages=messages,
-        )
-        if opens_failed:
-            unverified.append(
-                UnverifiedItem(
-                    id=f"unv-{len(unverified) + 1}",
-                    label=f"{label} screen",
-                    target="screen",
-                    target_id=el_id,
-                    area=draft_el.area,
-                    question=draft_el.opens_question.strip() or opens_fallback,
-                )
-            )
-
-        candidate = Element(
-            id=el_id,
-            label=label,
-            area=draft_el.area,
-            exists=exists_item,
-            opens=opens_item,
-        )
-
+        key = (candidate.label.casefold(), candidate.area)
         if key in elements_by_key:
             prev = elements_by_key[key]
             elements_by_key[key] = Element(
@@ -324,9 +465,17 @@ def gate_extraction(draft: ExtractionDraft, messages: list[Message]) -> ProjectS
         else:
             elements_by_key[key] = candidate
 
+    elements = list(elements_by_key.values())
+    sections = gate_sections(
+        draft.sections,
+        elements=elements,
+        messages=messages,
+        unverified=unverified,
+    )
+
     # unnamedButtons is capped at unclear (never confirmed).
     unnamed_fallback = "Which unnamed buttons or navigation items should appear?"
-    unnamed_item, unnamed_failed = _evaluate_claim(
+    unnamed_item, unnamed_failed = evaluate_claim(
         item_id="unnamed-buttons",
         claim=draft.unnamed_buttons.claim,
         question=draft.unnamed_buttons.question,
@@ -423,9 +572,11 @@ def gate_extraction(draft: ExtractionDraft, messages: list[Message]) -> ProjectS
     )
 
     return ProjectState(
-        schema_version=1,
+        schema_version=2,
+        mode=mode,
         messages=messages,
-        elements=list(elements_by_key.values()),
+        elements=elements,
+        sections=sections,
         unnamed_buttons=unnamed_item,
         home_screen=home_screen,
         slots=slots,

@@ -113,7 +113,10 @@ def audit_project_state(state: ProjectState) -> AuditReport:
     for el in state.elements:
         inspect_item(el.exists, f"{el.label} (button)")
         inspect_item(el.opens, f"{el.label} (screen)")
-        if el.exists.certainty == "confirmed" and el.opens.certainty != "confirmed":
+        if el.exists.certainty in ("confirmed", "flexible") and el.opens.certainty not in (
+            "confirmed",
+            "flexible",
+        ):
             missing_screen_state_count += 1
             findings.append(
                 AuditFinding(
@@ -123,6 +126,11 @@ def audit_project_state(state: ProjectState) -> AuditReport:
                     message=f"'{el.label}' button is confirmed, but what it opens is still {el.opens.certainty}.",
                 )
             )
+
+    for sec in state.sections:
+        inspect_item(sec.content, f"Section: {sec.title}")
+        for act in sec.actions:
+            inspect_item(act.detail, f"Action: {sec.title} → {act.label}")
 
     inspect_item(state.home_screen, "Home screen")
     inspect_item(state.unnamed_buttons, "Other buttons")

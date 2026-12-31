@@ -1,8 +1,9 @@
-"""Pydantic v2 schemas for BriefReady.
+"""Pydantic v2 schemas for BriefReady V2.
 
 - ProjectState and its nested models serialize/validate in camelCase.
-- ExtractionDraft and its nested models stay in snake_case (no alias generator)
-  to match the extractor system prompt.
+- ExtractionDraft / ReplyDelta and their nested models stay in snake_case
+  (no alias generator) to match the extractor system prompt.
+- Backward-compatible with schemaVersion 1 fixtures (defaults for mode & sections).
 """
 
 from __future__ import annotations
@@ -12,10 +13,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-Certainty = Literal["confirmed", "unclear", "missing"]
+Certainty = Literal["confirmed", "flexible", "unclear", "missing"]
 Origin = Literal["client", "user", "none"]
 Area = Literal["top", "nav"]
-UnverifiedTarget = Literal["element", "screen", "slot", "note"]
+UnverifiedTarget = Literal["element", "screen", "slot", "note", "section"]
+AnalysisMode = Literal["simple", "detailed"]
+SectionShape = Literal["bar", "rectangle", "square"]
 
 
 class StateModel(BaseModel):
@@ -69,6 +72,26 @@ class Element(StateModel):
     opens: Item
 
 
+class SectionAction(StateModel):
+    """Single-level nested action inside a screen section (e.g. Save, 3-dot menu)."""
+
+    id: str
+    label: str
+    detail: Item
+
+
+class ScreenSection(StateModel):
+    """Dynamic stacked content block belonging to a screen (home or an element id)."""
+
+    id: str
+    screen_id: str
+    title: str
+    shape: SectionShape = "rectangle"
+    order: int = 0
+    content: Item
+    actions: list[SectionAction] = Field(default_factory=list)
+
+
 class UnverifiedItem(StateModel):
     """Suggestion whose quote failed verification. Never stores the failed quote."""
 
@@ -89,9 +112,11 @@ class Slots(StateModel):
 
 
 class ProjectState(StateModel):
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2] = 2
+    mode: AnalysisMode = "detailed"
     messages: list[Message]
     elements: list[Element]
+    sections: list[ScreenSection] = Field(default_factory=list)
     unnamed_buttons: Item
     home_screen: Item
     slots: Slots
@@ -109,7 +134,7 @@ class DraftModel(BaseModel):
 
 
 class Claim(DraftModel):
-    kind: Literal["stated", "vague", "absent"]
+    kind: Literal["stated", "flexible", "vague", "absent"]
     quote: str
     message_id: str
 
@@ -121,6 +146,22 @@ class ElementDraft(DraftModel):
     opens: Claim
     exists_question: str
     opens_question: str
+
+
+class SectionActionDraft(DraftModel):
+    label: str
+    detail: Claim
+    question: str
+
+
+class ScreenSectionDraft(DraftModel):
+    screen_label: str  # "home" or label of the matching element (e.g. "Feed", "Search")
+    title: str
+    shape: SectionShape
+    order: int
+    content: Claim
+    question: str
+    actions: list[SectionActionDraft] = Field(default_factory=list)
 
 
 class Slot(DraftModel):
@@ -137,6 +178,7 @@ class Note(DraftModel):
 class ExtractionDraft(DraftModel):
     is_web_or_app_request: bool
     elements: list[ElementDraft]
+    sections: list[ScreenSectionDraft] = Field(default_factory=list)
     unnamed_buttons: Slot
     home_screen: Slot
     page_count: Slot
@@ -147,3 +189,30 @@ class ExtractionDraft(DraftModel):
     vague_terms: list[Note]
     other_requirements: list[Note]
     exclusions: list[Note]
+
+
+# --- Follow-up reply delta schema (snake_case, no alias generator) ---
+
+
+class ItemUpdateDraft(DraftModel):
+    item_id: str
+    claim: Claim
+    question: str
+    replaces_previous: bool = False
+
+
+class RemovalDraft(DraftModel):
+    item_id: str
+    quote: str
+    message_id: str
+
+
+class ReplyDelta(DraftModel):
+    updates: list[ItemUpdateDraft] = Field(default_factory=list)
+    new_elements: list[ElementDraft] = Field(default_factory=list)
+    new_sections: list[ScreenSectionDraft] = Field(default_factory=list)
+    new_vague_terms: list[Note] = Field(default_factory=list)
+    new_other_requirements: list[Note] = Field(default_factory=list)
+    new_exclusions: list[Note] = Field(default_factory=list)
+    unnamed_buttons_resolved: bool = False
+    removals: list[RemovalDraft] = Field(default_factory=list)

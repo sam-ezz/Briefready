@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { extractMessages } from "../lib/api";
 import { detectPii } from "../lib/piiCheck";
 import { buildMessagesFromPaste, parsePastedText } from "../lib/speakers";
-import type { ProjectState } from "../types/state";
+import type { AnalysisMode, ProjectState } from "../types/state";
 import {
   AlertIcon,
   MicIcon,
@@ -21,6 +21,7 @@ interface IntakePanelProps {
   onExtracted: (state: ProjectState) => void;
   onLoadSampleA: () => void;
   onLoadSampleB: () => void;
+  onLoadSampleC?: () => void;
 }
 
 interface AudioSegmentDemo {
@@ -75,8 +76,10 @@ export function IntakePanel({
   onExtracted,
   onLoadSampleA,
   onLoadSampleB,
+  onLoadSampleC,
 }: IntakePanelProps) {
   const [inputMode, setInputMode] = useState<"text" | "audio">("text");
+  const [analysisMode, setAnalysisMode] = useState<AnalysisMode>("detailed");
   const [rawText, setRawText] = useState("");
   const [includeEmailQuotes, setIncludeEmailQuotes] = useState(false);
   const [clientSpeaker, setClientSpeaker] = useState<string | null>(null);
@@ -477,6 +480,81 @@ export function IntakePanel({
               </div>
             ) : null}
 
+            {/* V2 Analysis mode selector — locked at intake so AI context stays clean */}
+            <div className="mt-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">
+                  Analysis depth
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Locked per session to keep AI context clean
+                </span>
+              </div>
+              <div
+                role="radiogroup"
+                aria-label="Analysis depth"
+                className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={analysisMode === "simple"}
+                  onClick={() => setAnalysisMode("simple")}
+                  className={`rounded-xl border p-3 text-left transition-all duration-200 ${
+                    analysisMode === "simple"
+                      ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900/15"
+                      : "border-slate-200 bg-white hover:border-slate-400"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      Simple
+                    </span>
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full border ${
+                        analysisMode === "simple"
+                          ? "border-slate-900 bg-slate-900"
+                          : "border-slate-300"
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    Core scope, main tabs &amp; big blockers. Skips minor layout details so you can design freely.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={analysisMode === "detailed"}
+                  onClick={() => setAnalysisMode("detailed")}
+                  className={`rounded-xl border p-3 text-left transition-all duration-200 ${
+                    analysisMode === "detailed"
+                      ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900/15"
+                      : "border-slate-200 bg-white hover:border-slate-400"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      Detailed
+                    </span>
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full border ${
+                        analysisMode === "detailed"
+                          ? "border-slate-900 bg-slate-900"
+                          : "border-slate-300"
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    Balanced breakdown with stacked sections (Tags, Video, Shorts) &amp; nested actions—no pixel nitpicks.
+                  </p>
+                </button>
+              </div>
+            </div>
+
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -508,6 +586,15 @@ export function IntakePanel({
                 >
                   Try sample B
                 </button>
+                {onLoadSampleC ? (
+                  <button
+                    type="button"
+                    onClick={onLoadSampleC}
+                    className="br-btn-secondary px-3.5 py-2.5 text-sm"
+                  >
+                    Try video app (V2)
+                  </button>
+                ) : null}
               </div>
 
               <span className="text-[11px] font-medium text-slate-500">

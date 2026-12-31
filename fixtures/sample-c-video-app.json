@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 2,
+  "mode": "detailed",
+  "messages": [
+    {
+      "id": "msg-1",
+      "kind": "request",
+      "from": "client",
+      "text": "I want a video app with four tabs at the bottom: Feed, Library, Subscriptions, and Profile. Put a search icon on the top right that opens a search screen showing matching videos and shorts. When on Feed, show a tags row right below the top bar so tapping a tag filters the videos. Each video shows a thumbnail, title below, a Save button, and a 3-dot button with Not interested and Report. Every 10 videos, show a Shorts section with 4 shorts laid out neatly. For Library, use whatever layout you think works best\u2014up to you. Subscriptions shows latest uploads from followed channels. Profile shows account name and history. Colors and photos are placeholders for now, up to you. It should feel fast, no extra pages needed, launch by the 20th of next month. Done when users can browse Feed, filter by tag, search, and open the 3-dot menu."
+    }
+  ],
+  "elements": [
+    {
+      "id": "el-search",
+      "label": "Search",
+      "area": "top",
+      "exists": {
+        "id": "el-search-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "a search icon on the top right",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 96,
+          "end": 126,
+          "quote": "a search icon on the top right"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-search-opens",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "opens a search screen showing matching videos and shorts",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 132,
+          "end": 188,
+          "quote": "opens a search screen showing matching videos and shorts"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      }
+    },
+    {
+      "id": "el-feed",
+      "label": "Feed",
+      "area": "nav",
+      "exists": {
+        "id": "el-feed-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Feed",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 49,
+          "end": 53,
+          "quote": "Feed"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-feed-opens",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "show a tags row right below the top bar so tapping a tag filters the videos",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 204,
+          "end": 279,
+          "quote": "show a tags row right below the top bar so tapping a tag filters the videos"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      }
+    },
+    {
+      "id": "el-library",
+      "label": "Library",
+      "area": "nav",
+      "exists": {
+        "id": "el-library-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Library",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 55,
+          "end": 62,
+          "quote": "Library"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-library-opens",
+        "certainty": "flexible",
+        "origin": "client",
+        "text": "use whatever layout you think works best\u2014up to you",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 473,
+          "end": 523,
+          "quote": "use whatever layout you think works best\u2014up to you"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      }
+    },
+    {
+      "id": "el-subscriptions",
+      "label": "Subscriptions",
+      "area": "nav",
+      "exists": {
+        "id": "el-subscriptions-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Subscriptions",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 64,
+          "end": 77,
+          "quote": "Subscriptions"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-subscriptions-opens",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "shows latest uploads from followed channels",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 539,
+          "end": 582,
+          "quote": "shows latest uploads from followed channels"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      }
+    },
+    {
+      "id": "el-profile",
+      "label": "Profile",
+      "area": "nav",
+      "exists": {
+        "id": "el-profile-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Profile",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 83,
+          "end": 90,
+          "quote": "Profile"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-profile-opens",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "shows account name and history",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 592,
+          "end": 622,
+          "quote": "shows account name and history"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "sec-feed-tags-1",
+      "screenId": "el-feed",
+      "title": "Tags",
+      "shape": "bar",
+      "order": 1,
+      "content": {
+        "id": "sec-feed-tags-1-content",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "a tags row right below the top bar so tapping a tag filters the videos",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 209,
+          "end": 279,
+          "quote": "a tags row right below the top bar so tapping a tag filters the videos"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "actions": []
+    },
+    {
+      "id": "sec-feed-video-2",
+      "screenId": "el-feed",
+      "title": "Video",
+      "shape": "rectangle",
+      "order": 2,
+      "content": {
+        "id": "sec-feed-video-2-content",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "a thumbnail, title below, a Save button, and a 3-dot button with Not interested and Report",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 298,
+          "end": 388,
+          "quote": "a thumbnail, title below, a Save button, and a 3-dot button with Not interested and Report"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "actions": [
+        {
+          "id": "sec-feed-video-2-act-save",
+          "label": "Save",
+          "detail": {
+            "id": "sec-feed-video-2-act-save-detail",
+            "certainty": "confirmed",
+            "origin": "client",
+            "text": "a Save button",
+            "evidence": {
+              "messageId": "msg-1",
+              "start": 324,
+              "end": 337,
+              "quote": "a Save button"
+            },
+            "question": "",
+            "changed": false,
+            "conflict": null
+          }
+        },
+        {
+          "id": "sec-feed-video-2-act-more",
+          "label": "3-dot menu",
+          "detail": {
+            "id": "sec-feed-video-2-act-more-detail",
+            "certainty": "confirmed",
+            "origin": "client",
+            "text": "a 3-dot button with Not interested and Report",
+            "evidence": {
+              "messageId": "msg-1",
+              "start": 343,
+              "end": 388,
+              "quote": "a 3-dot button with Not interested and Report"
+            },
+            "question": "",
+            "changed": false,
+            "conflict": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "sec-feed-shorts-3",
+      "screenId": "el-feed",
+      "title": "Shorts",
+      "shape": "square",
+      "order": 3,
+      "content": {
+        "id": "sec-feed-shorts-3-content",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Every 10 videos, show a Shorts section with 4 shorts laid out neatly",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 390,
+          "end": 458,
+          "quote": "Every 10 videos, show a Shorts section with 4 shorts laid out neatly"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "actions": [
+        {
+          "id": "sec-feed-shorts-3-act-layout",
+          "label": "Layout rule",
+          "detail": {
+            "id": "sec-feed-shorts-3-act-layout-detail",
+            "certainty": "flexible",
+            "origin": "client",
+            "text": "laid out neatly",
+            "evidence": {
+              "messageId": "msg-1",
+              "start": 443,
+              "end": 458,
+              "quote": "laid out neatly"
+            },
+            "question": "",
+            "changed": false,
+            "conflict": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "sec-search-videos-1",
+      "screenId": "el-search",
+      "title": "Videos",
+      "shape": "rectangle",
+      "order": 1,
+      "content": {
+        "id": "sec-search-videos-1-content",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "showing matching videos and shorts",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 154,
+          "end": 188,
+          "quote": "showing matching videos and shorts"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "actions": []
+    },
+    {
+      "id": "sec-search-shorts-2",
+      "screenId": "el-search",
+      "title": "Shorts",
+      "shape": "square",
+      "order": 2,
+      "content": {
+        "id": "sec-search-shorts-2-content",
+        "certainty": "flexible",
+        "origin": "client",
+        "text": "laid out neatly",
+        "evidence": {
+          "messageId": "msg-1",
+          "start": 443,
+          "end": 458,
+          "quote": "laid out neatly"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "actions": []
+    }
+  ],
+  "unnamedButtons": {
+    "id": "unnamed-buttons",
+    "certainty": "missing",
+    "origin": "none",
+    "text": null,
+    "evidence": null,
+    "question": "",
+    "changed": false,
+    "conflict": null
+  },
+  "homeScreen": {
+    "id": "home-screen",
+    "certainty": "confirmed",
+    "origin": "client",
+    "text": "When on Feed, show a tags row right below the top bar so tapping a tag filters the videos",
+    "evidence": {
+      "messageId": "msg-1",
+      "start": 190,
+      "end": 279,
+      "quote": "When on Feed, show a tags row right below the top bar so tapping a tag filters the videos"
+    },
+    "question": "",
+    "changed": false,
+    "conflict": null
+  },
+  "slots": {
+    "pageCount": {
+      "id": "slot-page-count",
+      "certainty": "confirmed",
+      "origin": "client",
+      "text": "no extra pages needed",
+      "evidence": {
+        "messageId": "msg-1",
+        "start": 700,
+        "end": 721,
+        "quote": "no extra pages needed"
+      },
+      "question": "",
+      "changed": false,
+      "conflict": null
+    },
+    "visualStyle": {
+      "id": "slot-visual-style",
+      "certainty": "flexible",
+      "origin": "client",
+      "text": "Colors and photos are placeholders for now, up to you",
+      "evidence": {
+        "messageId": "msg-1",
+        "start": 624,
+        "end": 677,
+        "quote": "Colors and photos are placeholders for now, up to you"
+      },
+      "question": "",
+      "changed": false,
+      "conflict": null
+    },
+    "contentOwnership": {
+      "id": "slot-content-ownership",
+      "certainty": "flexible",
+      "origin": "client",
+      "text": "placeholders for now, up to you",
+      "evidence": {
+        "messageId": "msg-1",
+        "start": 646,
+        "end": 677,
+        "quote": "placeholders for now, up to you"
+      },
+      "question": "",
+      "changed": false,
+      "conflict": null
+    },
+    "deadline": {
+      "id": "slot-deadline",
+      "certainty": "confirmed",
+      "origin": "client",
+      "text": "launch by the 20th of next month",
+      "evidence": {
+        "messageId": "msg-1",
+        "start": 723,
+        "end": 755,
+        "quote": "launch by the 20th of next month"
+      },
+      "question": "",
+      "changed": false,
+      "conflict": null
+    },
+    "definitionOfDone": {
+      "id": "slot-definition-of-done",
+      "certainty": "confirmed",
+      "origin": "client",
+      "text": "Done when users can browse Feed, filter by tag, search, and open the 3-dot menu",
+      "evidence": {
+        "messageId": "msg-1",
+        "start": 757,
+        "end": 836,
+        "quote": "Done when users can browse Feed, filter by tag, search, and open the 3-dot menu"
+      },
+      "question": "",
+      "changed": false,
+      "conflict": null
+    }
+  },
+  "vagueTerms": [
+    {
+      "id": "vague-fast-1",
+      "certainty": "unclear",
+      "origin": "client",
+      "text": "feel fast",
+      "evidence": {
+        "messageId": "msg-1",
+        "start": 689,
+        "end": 698,
+        "quote": "feel fast"
+      },
+      "question": "What performance target do you mean by \"fast\"?",
+      "changed": false,
+      "conflict": null,
+      "label": "fast"
+    }
+  ],
+  "otherRequirements": [
+    {
+      "id": "req-video-app-1",
+      "certainty": "confirmed",
+      "origin": "client",
+      "text": "a video app with four tabs at the bottom",
+      "evidence": {
+        "messageId": "msg-1",
+        "start": 7,
+        "end": 47,
+        "quote": "a video app with four tabs at the bottom"
+      },
+      "question": "",
+      "changed": false,
+      "conflict": null,
+      "label": "Video app"
+    }
+  ],
+  "exclusions": [],
+  "unverified": []
+}

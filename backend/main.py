@@ -23,7 +23,8 @@ from backend.extractor import (
 )
 from backend.auditor import audit_project_state
 from backend.gate import gate_extraction
-from backend.models import Message, ProjectState
+from backend.merge import merge_reply_delta
+from backend.models import AnalysisMode, Message, ProjectState
 from backend.quotes import normalise_source
 
 logger = logging.getLogger("briefready.api")
@@ -36,6 +37,13 @@ UNSUPPORTED_MESSAGE = "BriefReady only handles web and app requests"
 class ExtractRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     messages: list[Message]
+    mode: AnalysisMode = "detailed"
+
+
+class ApplyReplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: ProjectState
+    reply: Message
 
 
 def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
@@ -143,10 +151,10 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
             )
 
         # Log only safe metadata — never client text, model responses, or state.
-        logger.info("extract_started count=%d", len(client_messages))
+        logger.info("extract_started count=%d mode=%s", len(client_messages), payload.mode)
 
         try:
-            draft = active_extractor.extract(client_messages)
+            draft = active_extractor.extract(client_messages, mode=payload.mode)
         except ExtractionTimeoutError:
             logger.warning("extract_timeout")
             return _error_response(
@@ -180,17 +188,82 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
             logger.info("extract_unsupported")
             return {"supported": False, "message": UNSUPPORTED_MESSAGE}
 
-        state = gate_extraction(draft, normalised)
+        state = gate_extraction(draft, normalised, mode=payload.mode)
         audit = audit_project_state(state)
         logger.info(
-            "extract_completed elements=%d unverified=%d audit_passed=%s",
+            "extract_completed mode=%s elements=%d sections=%d unverified=%d audit_passed=%s",
+            state.mode,
             len(state.elements),
+            len(state.sections),
             len(state.unverified),
             audit.passed,
         )
         return {
             "supported": True,
             "state": state.model_dump(by_alias=True),
+            "audit": audit.model_dump(by_alias=True),
+        }
+
+    @app.post("/api/apply-reply")
+    def apply_reply(payload: ApplyReplyRequest):
+        reply_text = normalise_source(payload.reply.text)
+        if not reply_text.strip():
+            return _error_response(400, "empty_reply", "Please paste a client reply first.")
+
+        total_chars = sum(len(m.text) for m in payload.state.messages) + len(reply_text)
+        if total_chars > MAX_TOTAL_SOURCE_CHARS:
+            return _error_response(
+                413,
+                "source_too_long",
+                "Total message text exceeds the 20,000 character limit.",
+            )
+
+        reply = payload.reply.model_copy(update={"kind": "reply", "from_": "client", "text": reply_text})
+        logger.info("apply_reply_started mode=%s", payload.state.mode)
+
+        try:
+            delta = active_extractor.extract_reply_delta(payload.state, reply)
+        except ExtractionTimeoutError:
+            logger.warning("apply_reply_timeout")
+            return _error_response(
+                504,
+                "timeout",
+                "The model took too long to respond. Please try again.",
+            )
+        except ExtractionQuotaError:
+            logger.warning("apply_reply_quota_exceeded")
+            return _error_response(
+                429,
+                "quota_exceeded",
+                "The model quota is temporarily exhausted. Please try again later.",
+            )
+        except ExtractionSchemaError:
+            logger.warning("apply_reply_schema_failed")
+            return _error_response(
+                502,
+                "invalid_model_output",
+                "The model did not return a valid structured reply update. Please retry.",
+            )
+        except ExtractionError:
+            logger.warning("apply_reply_failed")
+            return _error_response(
+                502,
+                "upstream_error",
+                "Could not process the follow-up reply. Please retry.",
+            )
+
+        next_state, changes = merge_reply_delta(payload.state, reply, delta)
+        audit = audit_project_state(next_state)
+        logger.info(
+            "apply_reply_completed changes=%d elements=%d sections=%d audit_passed=%s",
+            changes,
+            len(next_state.elements),
+            len(next_state.sections),
+            audit.passed,
+        )
+        return {
+            "state": next_state.model_dump(by_alias=True),
+            "changes": changes,
             "audit": audit.model_dump(by_alias=True),
         }
 

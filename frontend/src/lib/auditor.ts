@@ -1,4 +1,5 @@
 import type { Evidence, Item, Message, ProjectState } from "../types/state";
+import { isSatisfied } from "./stateUtils";
 
 export interface ClientAuditFinding {
   severity: "info" | "warning" | "error";
@@ -36,8 +37,7 @@ function verifyEvidenceSlice(
 }
 
 /**
- * Deterministic Stage 2/3 client-side proof & certainty audit.
- * Mirrors backend/auditor.py so live edits and static samples are always audited.
+ * Deterministic Stage 2/3 client-side proof & certainty audit (V2).
  */
 export function auditProjectState(state: ProjectState): ClientAuditReport {
   const messageMap = new Map<string, Message>(
@@ -89,7 +89,7 @@ export function auditProjectState(state: ProjectState): ClientAuditReport {
   for (const el of state.elements) {
     inspectItem(el.exists, `${el.label} (button)`);
     inspectItem(el.opens, `${el.label} (screen)`);
-    if (el.exists.certainty === "confirmed" && el.opens.certainty !== "confirmed") {
+    if (isSatisfied(el.exists.certainty) && !isSatisfied(el.opens.certainty)) {
       missingScreenStateCount += 1;
       findings.push({
         severity: "info",
@@ -97,6 +97,13 @@ export function auditProjectState(state: ProjectState): ClientAuditReport {
         targetId: el.id,
         message: `"${el.label}" button is confirmed, but what it opens is still ${el.opens.certainty}.`,
       });
+    }
+  }
+
+  for (const sec of state.sections ?? []) {
+    inspectItem(sec.content, `Section: ${sec.title}`);
+    for (const act of sec.actions) {
+      inspectItem(act.detail, `Action: ${sec.title} → ${act.label}`);
     }
   }
 
@@ -170,7 +177,7 @@ export interface ChecklistEntry {
   priorityLabel: string;
 }
 
-/** Collect prioritized client questions from all unclear/missing items. */
+/** Collect prioritized client questions from all unclear/missing items (NO questions for confirmed or flexible/blue!). */
 export function buildPrioritizedQuestions(
   state: ProjectState,
 ): PrioritizedQuestion[] {
@@ -183,7 +190,7 @@ export function buildPrioritizedQuestions(
     priority: PrioritizedQuestion["priority"],
     priorityLabel: string,
   ) => {
-    if (item.certainty === "confirmed") return;
+    if (item.certainty === "confirmed" || item.certainty === "flexible") return;
     const q = item.question.trim();
     if (!q || seen.has(q.toLowerCase())) return;
     seen.add(q.toLowerCase());
@@ -210,11 +217,17 @@ export function buildPrioritizedQuestions(
     "Scope blocker",
   );
 
-  // 2. Missing screens & interactions
+  // 2. Missing screens, interactions & dynamic sections
   push(state.homeScreen, "Home screen", "interaction", "Screen & flow");
   for (const el of state.elements) {
     push(el.exists, `${el.label} button`, "interaction", "Screen & flow");
     push(el.opens, `${el.label} screen`, "interaction", "Screen & flow");
+  }
+  for (const sec of state.sections ?? []) {
+    push(sec.content, `${sec.title} section`, "interaction", "Screen & flow");
+    for (const act of sec.actions) {
+      push(act.detail, `${sec.title} → ${act.label}`, "interaction", "Screen & flow");
+    }
   }
 
   // 3. Details & subjective wording
@@ -295,7 +308,7 @@ export function buildChecklist(state: ProjectState): ChecklistEntry[] {
     "Scope blocker",
   );
 
-  // 2. Screens & flow (matches buildPrioritizedQuestions)
+  // 2. Screens, flow & dynamic sections (matches buildPrioritizedQuestions)
   pushEntry(
     `chk-${state.homeScreen.id}`,
     "Confirm home screen content",
@@ -317,6 +330,16 @@ export function buildChecklist(state: ProjectState): ChecklistEntry[] {
       `chk-${el.id}-opens`,
       `Define what "${el.label}" opens`,
       el.opens,
+      "screen",
+      "interaction",
+      "Screen & flow",
+    );
+  }
+  for (const sec of state.sections ?? []) {
+    pushEntry(
+      `chk-${sec.id}`,
+      `Section: ${sec.title}`,
+      sec.content,
       "screen",
       "interaction",
       "Screen & flow",
@@ -396,6 +419,9 @@ export function formatBriefText(state: ProjectState): string {
     if (item.certainty === "confirmed") {
       return item.origin === "user" ? "(Marked by you)" : "(Confirmed by client)";
     }
+    if (item.certainty === "flexible") {
+      return item.origin === "user" ? "(Up to you · Marked by you)" : "(Up to you)";
+    }
     if (item.certainty === "unclear") return "(Unclear — TBC)";
     return "(Missing — TBC)";
   };
@@ -421,6 +447,16 @@ export function formatBriefText(state: ProjectState): string {
       );
       const opensText = el.opens.text ? `"${el.opens.text}"` : "To be confirmed";
       lines.push(`  -> Opens: ${opensText} ${statusTag(el.opens)}`);
+
+      const screenSections = (state.sections ?? [])
+        .filter((s) => s.screenId === el.id)
+        .sort((a, b) => a.order - b.order);
+      for (const sec of screenSections) {
+        lines.push(`  * ${sec.title}: ${sec.content.text ? `"${sec.content.text}"` : "TBC"} ${statusTag(sec.content)}`);
+        for (const act of sec.actions) {
+          lines.push(`    - ${act.label}: ${act.detail.text ? `"${act.detail.text}"` : "TBC"} ${statusTag(act.detail)}`);
+        }
+      }
     }
     if (state.unnamedButtons.certainty === "unclear") {
       lines.push(

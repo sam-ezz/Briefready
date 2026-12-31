@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 import sampleAJson from "../../fixtures/sample-a.json";
 import sampleBBeforeJson from "../../fixtures/sample-b-before.json";
 import sampleBAfterJson from "../../fixtures/sample-b-after.json";
+import sampleCJson from "../../fixtures/sample-c-video-app.json";
 import { BriefOutputPanel } from "./components/BriefOutputPanel";
 import {
   BrandMark,
+  MoonIcon,
   ReplyIcon,
   ShieldCheckIcon,
+  SunIcon,
   TrashIcon,
 } from "./components/Icons";
 import { IntakePanel } from "./components/IntakePanel";
@@ -17,7 +20,7 @@ import {
   type SelectedControl,
 } from "./components/SkeletonPanel";
 import { UnverifiedTray } from "./components/UnverifiedTray";
-import { checkHealth, extractMessages } from "./lib/api";
+import { applyClientReply, checkHealth } from "./lib/api";
 import { countStatuses, formatStatusCounts } from "./lib/stateUtils";
 import type {
   Certainty,
@@ -27,13 +30,24 @@ import type {
   UnverifiedItem,
 } from "./types/state";
 
-type SampleKey = "a" | "b-before" | "b-after";
+type SampleKey = "a" | "b-before" | "b-after" | "c";
+type ThemeMode = "light" | "dark";
 
 const SAMPLE_STATES: Record<SampleKey, ProjectState> = {
   a: sampleAJson as ProjectState,
   "b-before": sampleBBeforeJson as ProjectState,
   "b-after": sampleBAfterJson as ProjectState,
+  c: sampleCJson as ProjectState,
 };
+
+function readInitialTheme(): ThemeMode {
+  if (typeof window === "undefined") return "light";
+  const stored = window.localStorage.getItem("br-theme");
+  if (stored === "dark" || stored === "light") return stored;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
 
 function addUnverifiedAsUserMarked(
   prev: ProjectState,
@@ -187,6 +201,14 @@ function updateItemAsUserMarked(
       exists: patch(el.exists),
       opens: patch(el.opens),
     })),
+    sections: (prev.sections ?? []).map((sec) => ({
+      ...sec,
+      content: patch(sec.content),
+      actions: sec.actions.map((act) => ({
+        ...act,
+        detail: patch(act.detail),
+      })),
+    })),
     slots: {
       pageCount: patch(prev.slots.pageCount),
       visualStyle: patch(prev.slots.visualStyle),
@@ -214,6 +236,7 @@ export function App({
   const [showIntake, setShowIntake] = useState(
     initialSample !== null ? false : initialShowIntake,
   );
+  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [tier, setTier] = useState<"free" | "paid">(initialTier);
   const [selected, setSelected] = useState<SelectedControl>({ kind: "home" });
   const [detailHighlight, setDetailHighlight] = useState<{
@@ -230,6 +253,15 @@ export function App({
   const [isApplyingReply, setIsApplyingReply] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [replyNotice, setReplyNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      window.localStorage.setItem("br-theme", theme);
+    } catch {
+      // Ignore storage quota / privacy errors
+    }
+  }, [theme]);
 
   useEffect(() => {
     let active = true;
@@ -249,6 +281,7 @@ export function App({
   const counts = state ? countStatuses(state) : null;
   const totalCount = counts
     ? counts.confirmed +
+      counts.flexible +
       counts.markedByYou +
       counts.unclear +
       counts.missing
@@ -307,36 +340,29 @@ export function App({
 
   const handleAddClientReply = async () => {
     if (!state || !replyDraft.trim() || isApplyingReply) return;
-    const replyId = `msg-reply-${Date.now()}`;
-    const updatedMessages = [
-      ...state.messages,
-      {
-        id: replyId,
-        kind: "reply" as const,
-        from: "client" as const,
-        text: replyDraft.trim(),
-      },
-    ];
+    const reply = {
+      id: `msg-reply-${Date.now()}`,
+      kind: "reply" as const,
+      from: "client" as const,
+      text: replyDraft.trim(),
+    };
 
     setIsApplyingReply(true);
     setReplyError(null);
     setReplyNotice(null);
 
     try {
-      const result = await extractMessages(updatedMessages);
-      if (!result.supported) {
-        setReplyError(result.message);
-        return;
-      }
+      const { state: nextState, changes } = await applyClientReply(state, reply);
       setSampleKey(null);
-      setCustomState(result.state);
-      setSelected({ kind: "home" });
+      setCustomState(nextState);
       setDetailHighlight(null);
       setReplyDraft("");
       setShowReplyBox(false);
       setMobileTab("skeleton");
       setReplyNotice(
-        "Follow-up reply analysed — skeleton, checklist, and questions updated.",
+        changes > 0
+          ? `Follow-up reply merged — ${changes} ${changes === 1 ? "item" : "items"} updated.`
+          : "Follow-up reply logged — no existing items needed changing.",
       );
     } catch (err) {
       setReplyError(
@@ -412,9 +438,9 @@ export function App({
   }
 
   return (
-    <div className="min-h-screen text-[#12161d]">
+    <div className="min-h-screen">
       {/* Studio header — sticky on desktop so mobile viewport stays roomy */}
-      <header className="z-20 border-b border-slate-200/90 bg-white/94 backdrop-blur-md lg:sticky lg:top-0">
+      <header className="br-header z-20 border-b backdrop-blur-md lg:sticky lg:top-0">
         <div
           className={`mx-auto px-4 py-3 transition-all duration-300 sm:px-6 ${
             state ? "max-w-[1380px]" : "max-w-5xl"
@@ -428,7 +454,7 @@ export function App({
                   BriefReady
                 </h1>
                 <p className="text-xs font-medium text-slate-500">
-                  Clickable screen skeleton — confirmed, unclear, or missing
+                  Clickable screen skeleton — confirmed, up to you, unclear, or missing
                 </p>
               </div>
             </div>
@@ -474,6 +500,18 @@ export function App({
                   >
                     Try sample B
                   </button>
+                  <button
+                    type="button"
+                    aria-pressed={isSyntheticSample && sampleKey === "c"}
+                    onClick={() => switchSample("c")}
+                    className={`px-3 py-1.5 text-xs font-semibold sm:text-sm ${
+                      isSyntheticSample && sampleKey === "c"
+                        ? "br-btn-active"
+                        : "br-btn-secondary"
+                    }`}
+                  >
+                    Video app (V2)
+                  </button>
                   {isSyntheticSample && sampleKey === "b-before" ? (
                     <button
                       type="button"
@@ -504,6 +542,24 @@ export function App({
                   </button>
                 </>
               ) : null}
+
+              {/* Modern Light / Dark theme switch */}
+              <button
+                type="button"
+                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+                className="br-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold"
+              >
+                {theme === "dark" ? (
+                  <SunIcon className="h-3.5 w-3.5 text-amber-400" />
+                ) : (
+                  <MoonIcon className="h-3.5 w-3.5 text-slate-700" />
+                )}
+                <span className="hidden sm:inline">
+                  {theme === "dark" ? "Light" : "Dark"}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -516,19 +572,26 @@ export function App({
                 >
                   {formatStatusCounts(counts)}
                 </p>
-                {isSyntheticSample ? (
-                  <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                    Synthetic sample, not a real client
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                    <ShieldCheckIcon className="h-3.5 w-3.5 text-emerald-700" />
-                    Proof-gated review session
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {state?.mode ? (
+                    <span className="br-mono rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                      {state.mode} mode
+                    </span>
+                  ) : null}
+                  {isSyntheticSample ? (
+                    <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                      Synthetic sample, not a real client
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                      <ShieldCheckIcon className="h-3.5 w-3.5 text-emerald-700" />
+                      Proof-gated review session
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Segmented certainty meter bar */}
+              {/* Segmented 4-color certainty meter bar */}
               {totalCount > 0 ? (
                 <div
                   aria-hidden="true"
@@ -539,6 +602,14 @@ export function App({
                       className="h-full bg-emerald-600 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
                         width: `${(counts.confirmed / totalCount) * 100}%`,
+                      }}
+                    />
+                  ) : null}
+                  {counts.flexible > 0 ? (
+                    <div
+                      className="h-full bg-sky-500 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      style={{
+                        width: `${(counts.flexible / totalCount) * 100}%`,
                       }}
                     />
                   ) : null}
@@ -596,6 +667,7 @@ export function App({
             onExtracted={handleExtracted}
             onLoadSampleA={() => switchSample("a")}
             onLoadSampleB={() => switchSample("b-before")}
+            onLoadSampleC={() => switchSample("c")}
           />
         ) : null}
 
@@ -801,6 +873,7 @@ export function App({
               >
                 <SkeletonPanel
                   elements={state.elements}
+                  sections={state.sections}
                   unnamedButtons={state.unnamedButtons}
                   homeScreen={state.homeScreen}
                   selected={selected}

@@ -107,9 +107,9 @@ describe("Master Plan Features: Auditor, Brief Output, Two-Way Sync & Audio Pre-
 
     // Inline update to confirmed -> must be marked by you (origin="user")
     fireEvent.click(screen.getByRole("button", { name: "Update status" }));
-    fireEvent.click(screen.getByRole("button", { name: "confirmed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmed" }));
     fireEvent.change(
-      screen.getByPlaceholderText(/Write what this screen should show/i),
+      screen.getByPlaceholderText(/Write what this screen or item should show/i),
       { target: { value: "Saved cards grid with search filter" } },
     );
     fireEvent.click(
@@ -123,6 +123,47 @@ describe("Master Plan Features: Auditor, Brief Output, Two-Way Sync & Audio Pre-
     expect(screen.getByTestId("status-counts")).toHaveTextContent(
       "1 marked by you",
     );
+  });
+
+  it("loads Video app (V2) with green bottom nav bar, blue Up to you button, hidden Other buttons, and expandable sections", () => {
+    render(<App initialSample="c" />);
+
+    expect(screen.getByTestId("status-counts")).toHaveTextContent("up to you");
+    // Bottom nav bar turns green even though Library screen is blue ("Up to you")
+    expect(screen.getByTestId("bottom-nav-bar")).toHaveAttribute(
+      "data-bar-certainty",
+      "confirmed",
+    );
+    expect(screen.queryByTestId("control-other-buttons")).not.toBeInTheDocument();
+
+    // Open Feed screen and expand Video section + 3-dot menu nested action
+    fireEvent.click(screen.getByTestId("control-el-feed"));
+    expect(screen.getByTestId("main-display")).toHaveTextContent("Tags");
+    expect(screen.getByTestId("main-display")).toHaveTextContent("Video");
+    expect(screen.getByTestId("main-display")).toHaveTextContent("Shorts");
+
+    fireEvent.click(screen.getByRole("button", { name: /3-dot menu/i }));
+    expect(screen.getByTestId("main-display")).toHaveTextContent(
+      "Not interested and Report",
+    );
+
+    // Search icon switches Main display into Search screen showing Videos & Shorts
+    fireEvent.click(screen.getByTestId("control-el-search"));
+    expect(screen.getByTestId("main-display")).toHaveTextContent("Search screen");
+    expect(screen.getByTestId("main-display")).toHaveTextContent("Videos");
+    expect(screen.getByTestId("main-display")).toHaveTextContent("Shorts");
+  });
+
+  it("toggles between light and dark mode themes", () => {
+    render(<App initialSample="a" />);
+
+    const toggle = screen.getByRole("button", { name: /Switch to dark mode/i });
+    fireEvent.click(toggle);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+
+    const lightToggle = screen.getByRole("button", { name: /Switch to light mode/i });
+    fireEvent.click(lightToggle);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
   });
 
   it("opens skeleton in full screen, toggles Centered/Wide, and closes with Escape", () => {

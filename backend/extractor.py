@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from typing import Protocol
 
 from pydantic import ValidationError
 
-from backend.models import ExtractionDraft, Message
-from backend.prompts import EXTRACTOR_SYSTEM_PROMPT
+from backend.models import AnalysisMode, ExtractionDraft, Message, ProjectState, ReplyDelta
+from backend.prompts import REPLY_DELTA_PROMPT, build_extractor_prompt
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 EXTRACTION_TIMEOUT_SECONDS = 60.0
@@ -33,7 +34,17 @@ class ExtractionSchemaError(ExtractionError):
 
 
 class Extractor(Protocol):
-    def extract(self, messages: list[Message]) -> ExtractionDraft: ...
+    def extract(
+        self,
+        messages: list[Message],
+        mode: AnalysisMode = "detailed",
+    ) -> ExtractionDraft: ...
+
+    def extract_reply_delta(
+        self,
+        state: ProjectState,
+        reply: Message,
+    ) -> ReplyDelta: ...
 
 
 class FakeExtractor:
@@ -42,19 +53,38 @@ class FakeExtractor:
     def __init__(
         self,
         draft: ExtractionDraft | None = None,
+        delta: ReplyDelta | None = None,
         error: Exception | None = None,
     ) -> None:
         self._draft = draft
+        self._delta = delta
         self._error = error
         self.received_messages: list[list[Message]] = []
+        self.received_modes: list[AnalysisMode] = []
 
-    def extract(self, messages: list[Message]) -> ExtractionDraft:
+    def extract(
+        self,
+        messages: list[Message],
+        mode: AnalysisMode = "detailed",
+    ) -> ExtractionDraft:
         self.received_messages.append(list(messages))
+        self.received_modes.append(mode)
         if self._error is not None:
             raise self._error
         if self._draft is None:
             raise ExtractionError("FakeExtractor has no draft configured.")
         return self._draft
+
+    def extract_reply_delta(
+        self,
+        state: ProjectState,
+        reply: Message,
+    ) -> ReplyDelta:
+        self.received_messages.append([reply])
+        self.received_modes.append(state.mode)
+        if self._error is not None:
+            raise self._error
+        return self._delta if self._delta is not None else ReplyDelta()
 
 
 def _build_client_payload(messages: list[Message]) -> str:
@@ -65,6 +95,60 @@ def _build_client_payload(messages: list[Message]) -> str:
             for m in messages
             if m.from_ == "client"
         ]
+    }
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _build_reply_delta_payload(state: ProjectState, reply: Message) -> str:
+    """Serialise compact existing state IDs/labels/statuses + the new reply ONLY."""
+    def item_summary(item):
+        return {
+            "id": item.id,
+            "status": item.certainty,
+            "text": item.text,
+            "question": item.question,
+        }
+
+    data = {
+        "mode": state.mode,
+        "existing_elements": [
+            {
+                "id": el.id,
+                "label": el.label,
+                "area": el.area,
+                "exists": item_summary(el.exists),
+                "opens": item_summary(el.opens),
+            }
+            for el in state.elements
+        ],
+        "existing_sections": [
+            {
+                "id": s.id,
+                "screen_id": s.screen_id,
+                "title": s.title,
+                "content": item_summary(s.content),
+            }
+            for s in state.sections
+        ],
+        "home_screen": item_summary(state.home_screen),
+        "unnamed_buttons": item_summary(state.unnamed_buttons),
+        "slots": {
+            "pageCount": item_summary(state.slots.page_count),
+            "visualStyle": item_summary(state.slots.visual_style),
+            "contentOwnership": item_summary(state.slots.content_ownership),
+            "deadline": item_summary(state.slots.deadline),
+            "definitionOfDone": item_summary(state.slots.definition_of_done),
+        },
+        "other_requirements": [
+            {"label": r.label, **item_summary(r)} for r in state.other_requirements
+        ],
+        "vague_terms": [
+            {"label": t.label, **item_summary(t)} for t in state.vague_terms
+        ],
+        "exclusions": [
+            {"label": e.label, **item_summary(e)} for e in state.exclusions
+        ],
+        "new_reply": {"message_id": reply.id, "text": reply.text},
     }
     return json.dumps(data, ensure_ascii=False)
 
@@ -97,20 +181,26 @@ class GeminiExtractor:
             )
         return self._client
 
-    def _call_once(self, payload_json: str, timeout: float) -> str:
+    def _call_structured(
+        self,
+        *,
+        system_instruction: str,
+        payload_json: str,
+        schema_dict: dict,
+        timeout: float,
+    ) -> str:
         import httpx2
-        import logging
 
         client = self._get_client()
         response_format = {
             "type": "text",
             "mime_type": "application/json",
-            "schema": ExtractionDraft.model_json_schema(),
+            "schema": schema_dict,
         }
         try:
             interaction = client.interactions.create(
                 model=self.model,
-                system_instruction=EXTRACTOR_SYSTEM_PROMPT,
+                system_instruction=system_instruction,
                 input=payload_json,
                 response_format=response_format,
                 store=False,
@@ -140,21 +230,67 @@ class GeminiExtractor:
             raise ExtractionSchemaError("Model returned empty structured output.")
         return text
 
-    def extract(self, messages: list[Message]) -> ExtractionDraft:
+    def _call_once(self, payload_json: str, timeout: float) -> str:
+        return self._call_structured(
+            system_instruction=build_extractor_prompt("detailed"),
+            payload_json=payload_json,
+            schema_dict=ExtractionDraft.model_json_schema(),
+            timeout=timeout,
+        )
+
+    def extract(
+        self,
+        messages: list[Message],
+        mode: AnalysisMode = "detailed",
+    ) -> ExtractionDraft:
         payload_json = _build_client_payload(messages)
+        prompt = build_extractor_prompt(mode)
+        schema = ExtractionDraft.model_json_schema()
         deadline = time.monotonic() + self.timeout_seconds
         last_error: Exception | None = None
 
-        # Retry once on empty output or schema validation failure (§6) within one shared deadline.
         for _attempt in range(2):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ExtractionTimeoutError("Extraction request timed out.") from last_error
             try:
-                raw_text = self._call_once(payload_json, timeout=remaining)
+                raw_text = self._call_structured(
+                    system_instruction=prompt,
+                    payload_json=payload_json,
+                    schema_dict=schema,
+                    timeout=remaining,
+                )
                 return ExtractionDraft.model_validate_json(raw_text)
             except (ValidationError, ExtractionSchemaError, ValueError) as exc:
                 last_error = exc
                 continue
 
         raise ExtractionSchemaError("Model output failed schema validation.") from last_error
+
+    def extract_reply_delta(
+        self,
+        state: ProjectState,
+        reply: Message,
+    ) -> ReplyDelta:
+        payload_json = _build_reply_delta_payload(state, reply)
+        schema = ReplyDelta.model_json_schema()
+        deadline = time.monotonic() + self.timeout_seconds
+        last_error: Exception | None = None
+
+        for _attempt in range(2):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ExtractionTimeoutError("Reply analysis timed out.") from last_error
+            try:
+                raw_text = self._call_structured(
+                    system_instruction=REPLY_DELTA_PROMPT,
+                    payload_json=payload_json,
+                    schema_dict=schema,
+                    timeout=remaining,
+                )
+                return ReplyDelta.model_validate_json(raw_text)
+            except (ValidationError, ExtractionSchemaError, ValueError) as exc:
+                last_error = exc
+                continue
+
+        raise ExtractionSchemaError("Model reply output failed schema validation.") from last_error

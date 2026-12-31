@@ -212,8 +212,8 @@ export function BriefOutputPanel({ state }: BriefOutputPanelProps) {
                 className={`relative z-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ${
                   active
                     ? indicator.ready
-                      ? "text-white"
-                      : "bg-[#12161d] text-white"
+                      ? "text-[var(--br-accent-ink)]"
+                      : "bg-[var(--br-accent)] text-[var(--br-accent-ink)]"
                     : "text-slate-600 hover:text-slate-950"
                 }`}
               >

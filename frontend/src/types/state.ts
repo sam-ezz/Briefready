@@ -1,7 +1,9 @@
-export type Certainty = "confirmed" | "unclear" | "missing";
+export type Certainty = "confirmed" | "flexible" | "unclear" | "missing";
 export type Origin = "client" | "user" | "none";
 export type Area = "top" | "nav";
-export type UnverifiedTarget = "element" | "screen" | "slot" | "note";
+export type UnverifiedTarget = "element" | "screen" | "slot" | "note" | "section";
+export type AnalysisMode = "simple" | "detailed";
+export type SectionShape = "bar" | "rectangle" | "square";
 
 export interface Message {
   id: string;
@@ -47,6 +49,22 @@ export interface Element {
   opens: Item;
 }
 
+export interface SectionAction {
+  id: string;
+  label: string;
+  detail: Item;
+}
+
+export interface ScreenSection {
+  id: string;
+  screenId: string;
+  title: string;
+  shape: SectionShape;
+  order: number;
+  content: Item;
+  actions: SectionAction[];
+}
+
 /** Suggestion whose quote failed verification. Never stores the failed quote. */
 export interface UnverifiedItem {
   id: string;
@@ -66,9 +84,11 @@ export interface Slots {
 }
 
 export interface ProjectState {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
+  mode?: AnalysisMode;
   messages: Message[];
   elements: Element[];
+  sections?: ScreenSection[];
   unnamedButtons: Item;
   homeScreen: Item;
   slots: Slots;

@@ -71,6 +71,7 @@ describe("counts and overlap deduplication (§18.3 & §18.8)", () => {
   it("matches exact expected counts for all three fixtures", () => {
     expect(countStatuses(sampleA)).toEqual({
       confirmed: 1,
+      flexible: 0,
       markedByYou: 0,
       unclear: 2,
       missing: 4,
@@ -81,6 +82,7 @@ describe("counts and overlap deduplication (§18.3 & §18.8)", () => {
 
     expect(countStatuses(sampleBBefore)).toEqual({
       confirmed: 2,
+      flexible: 0,
       markedByYou: 0,
       unclear: 2,
       missing: 6,
@@ -91,6 +93,7 @@ describe("counts and overlap deduplication (§18.3 & §18.8)", () => {
 
     expect(countStatuses(sampleBAfter)).toEqual({
       confirmed: 5,
+      flexible: 0,
       markedByYou: 0,
       unclear: 3,
       missing: 6,
@@ -114,6 +117,7 @@ describe("counts and overlap deduplication (§18.3 & §18.8)", () => {
     modified.elements[0].opens.origin = "user";
     expect(countStatuses(modified)).toEqual({
       confirmed: 1,
+      flexible: 0,
       markedByYou: 1,
       unclear: 2,
       missing: 6,

@@ -169,22 +169,29 @@ function DetailRow({
                     Update decision · Marked by you
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {(["confirmed", "unclear", "missing"] as Certainty[]).map(
-                      (c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setDraftCertainty(c)}
-                          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold capitalize transition duration-150 hover:-translate-y-0.5 active:scale-95 ${
-                            draftCertainty === c
-                              ? "border-slate-900 bg-slate-900 text-white"
-                              : "border-slate-300 bg-white text-slate-700 hover:border-slate-500 hover:bg-slate-100"
-                          }`}
-                        >
-                          {c}
-                        </button>
-                      ),
-                    )}
+                    {(
+                      [
+                        ["confirmed", "Confirmed"],
+                        ["flexible", "Up to you"],
+                        ["unclear", "Unclear"],
+                        ["missing", "Missing"],
+                      ] as Array<[Certainty, string]>
+                    ).map(([val, text]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setDraftCertainty(val)}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition duration-150 hover:-translate-y-0.5 active:scale-95 ${
+                          draftCertainty === val
+                            ? val === "flexible"
+                              ? "border-sky-700 bg-sky-700 text-white"
+                              : "border-slate-900 bg-slate-900 text-white"
+                            : "border-slate-300 bg-white text-slate-700 hover:border-slate-500 hover:bg-slate-100"
+                        }`}
+                      >
+                        {text}
+                      </button>
+                    ))}
                   </div>
                   <input
                     type="text"

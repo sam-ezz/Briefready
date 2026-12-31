@@ -243,9 +243,28 @@ def _straighten_for_cue_match(text: str) -> str:
     return text.translate(_CURLY_SINGLE).translate(_CURLY_DOUBLE).translate(_DASHES)
 
 
+# Phrases where "no/without" describes omitted sub-features INSIDE a confirmed item
+# (e.g. "vertical feed with no likes, comments, or sharing") rather than negating the item itself.
+_QUALIFYING_OMISSION_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:with\s+no|without\s+any|no\s+extra|no\s+other|no\s+likes|no\s+comments|no\s+sharing)(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _has_real_negation(text: str) -> bool:
+    """Return True if text has a negation cue that is NOT just a qualifying 'with no X' modifier."""
+    straight = _straighten_for_cue_match(text)
+    if not _NEGATION_CUE_RE.search(straight):
+        return False
+    # Strip qualifying omission phrases (e.g. ", with no likes, comments, or sharing") and re-check.
+    stripped = _QUALIFYING_OMISSION_RE.sub(" ", straight)
+    return bool(_NEGATION_CUE_RE.search(stripped))
+
+
 def has_negation_context(evidence: Evidence, messages: list[Message]) -> bool:
     """Return True if an explicit English negation cue appears inside, before, or
-    after the quote within the same clause (scanning the whole clause).
+    after the quote within the same clause (scanning the whole clause), ignoring
+    qualifying sub-feature omission lists like 'with no likes, comments, or sharing'.
     """
     msg = next((m for m in messages if m.id == evidence.message_id), None)
     if msg is None:
@@ -256,22 +275,22 @@ def has_negation_context(evidence: Evidence, messages: list[Message]) -> bool:
     end_py = _py_index_from_utf16(src, evidence.end)
 
     # 1. Inside the quote itself
-    inside = _straighten_for_cue_match(src[start_py:end_py])
-    if _NEGATION_CUE_RE.search(inside):
+    inside = src[start_py:end_py]
+    if _has_real_negation(inside):
         return True
 
     # 2. Whole clause before the quote
     before_raw = src[:start_py]
     before_breaks = list(_CLAUSE_BREAK_RE.finditer(before_raw))
     before_clause = before_raw[before_breaks[-1].end() :] if before_breaks else before_raw
-    if _NEGATION_CUE_RE.search(_straighten_for_cue_match(before_clause)):
+    if _has_real_negation(before_clause):
         return True
 
     # 3. Whole clause after the quote
     after_raw = src[end_py:]
     after_break = _CLAUSE_BREAK_RE.search(after_raw)
     after_clause = after_raw[: after_break.start()] if after_break else after_raw
-    if _NEGATION_CUE_RE.search(_straighten_for_cue_match(after_clause)):
+    if _has_real_negation(after_clause):
         return True
 
     return False
@@ -287,3 +306,4 @@ def is_open_wording_only(quote: str) -> bool:
     if not meaningful:
         return False
     return all(tok in _OPEN_WORDS for tok in meaningful)
+
